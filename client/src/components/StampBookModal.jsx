@@ -10,6 +10,7 @@ import {
   Shuffle,
   Rainbow,
   Receipt,
+  Flame,
   Layers
 } from 'lucide-react';
 import { FOIL_TONES, resolveStampTone } from '../utils/eventTones';
@@ -20,7 +21,8 @@ const FALLBACK_CATEGORIES = [
   { id: 'MIRACLE', label: 'ปาฏิหาริย์' },
   { id: 'ABSURD', label: 'ตรรกะวิบัติ' },
   { id: 'BOON', label: 'ลาภลอย' },
-  { id: 'EXPENSE', label: 'รายจ่าย' }
+  { id: 'EXPENSE', label: 'รายจ่าย' },
+  { id: 'CHAOS', label: 'ดุดัน' }
 ];
 
 const CATEGORY_ICON_MAP = {
@@ -29,7 +31,8 @@ const CATEGORY_ICON_MAP = {
   MIRACLE: Sparkles,
   ABSURD: Shuffle,
   BOON: Rainbow,
-  EXPENSE: Receipt
+  EXPENSE: Receipt,
+  CHAOS: Flame
 };
 
 function getCategoryIcon(catId) {
@@ -78,7 +81,7 @@ export default function StampBookModal({
     ];
   }, [stampCatalog]);
 
-  const totalCount = stampCatalog?.totalStamps || stamps.length || 158;
+  const totalCount = stampCatalog?.totalStamps || stamps.length || 200;
   const ownedCount = useMemo(
     () => stamps.filter((s) => ownedSet.has(s.id)).length,
     [stamps, ownedSet]
@@ -142,7 +145,7 @@ export default function StampBookModal({
         </div>
       </div>
 
-      {/* แท็บหมวดแสตมป์ */}
+      {/* แท็บหมวดแสตมป์ (6 หมวด + ทั้งหมด) */}
       <div
         className="lb-filter-tabs"
         style={{

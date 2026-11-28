@@ -1,6 +1,5 @@
 // client/src/utils/eventTones.js
-// 🎨 ศูนย์รวมสูตรจับคู่สี Cute Flowers Pastel (12 พาเลตต์ดอกไม้ + 5 แลนด์มาร์ก + โทนพิเศษ)
-// ใช้ร่วมกันทั้ง การ์ดอีเวนท์, ช่องสล็อต 3 ช่อง (หน้าเมนู–หลังอีเวนท์) และสมุดแสตมป์ 158 ดวง
+// 🎨 ศูนย์รวมสูตรจับคู่สี Cute Flowers Pastel (12 พาเลตต์ดอกไม้ + 5 แลนด์มาร์ก + หมวด CHAOS 200 ดวง)
 
 export const FOIL_TONES = new Set([
   'gold-yellow',
@@ -30,7 +29,7 @@ const hashIndex = (str, len) => {
   return h % len;
 };
 
-// จับคู่เฉดสีดอกไม้จากไอคอนและข้อความสั้น (ใช้ร่วมกันทั้งช่องสล็อตและแสตมป์)
+// จับคู่เฉดสีดอกไม้จากไอคอนและข้อความสั้น
 function matchToneFromKeywords(text = '', icon = '') {
   const s = `${icon} ${text}`;
 
@@ -41,41 +40,47 @@ function matchToneFromKeywords(text = '', icon = '') {
   if (s.includes('🏖️') || s.includes('ชายหาด')) return 'lm-beach';
   if (s.includes('🏞️') || s.includes('แม่น้ำภูเขา')) return 'lm-river';
 
-  // แดงกุหลาบเข้ม: ยึดทรัพย์, ขวานผ่า, รูเล็ตต์, ทำกระเป๋าหล่น
-  if (/🚨|🔨|🪓|💥|🔫|🕳️|ยึดทรัพย์|ขวานผ่า|กระเป๋าตังค์หล่น|ลืมกระเป๋า|ทิ้งกระเป๋า|พัดกระเป๋า|รูเล็ตต์/.test(s)) {
+  // แดงกลีบกุหลาบเข้ม: ยึดทรัพย์, ขวานผ่า, ปุ่มแดง, ภูเขาไฟ, ดวลเดือด, ลอตเตอรี่เลือด
+  if (/🚨|🔨|🪓|💥|🔫|🕳️|🔴|🥊|🌋|🎟️|ยึดทรัพย์|ขวานผ่า|กระเป๋าตังค์หล่น|ลืมกระเป๋า|ทิ้งกระเป๋า|พัดกระเป๋า|รูเล็ตต์|ปุ่มแดง|ดวลเดือด|ลอตเตอรี่เลือด|ภูเขาไฟ/.test(s)) {
     return 'crimson-red';
   }
-  // 08 Hydrangea Dreams: ปปง. ตรวจบัญชี, ศาลคาเฟ่ฟ้องร้อง
-  if (/🕵️|⚖️|📜|ปปง\.|ฟ้องร้อง|ศาลคาเฟ่/.test(s)) return 'indigo-blue';
-  // 10 Bluebell Magic: แมวส้มแฮ็กตู้เซฟ, โจรย่องเบา, ปล้นสุลต่าน
-  if (/🐈‍⬛|🥷|🏦|ตู้เซฟ|โจรย่องเบา|ปล้นสุลต่าน/.test(s)) return 'navy-crimson';
-  // 12 Violet Dream: กับดักความโลภ, สลับอันดับย้อนศร, ล้มยักษ์
-  if (/😈|⚡|🚩|ความโลภ|ย้อนศร|ล้มยักษ์|ปฏิวัติ/.test(s)) return 'purple-gold';
-  // 06 Forget-me-Not: ปลดหนี้, ประกันภัย, ฝนเหรียญ, ปิดผ้าม่าน, โซดา
-  if (/👼|🛡️|🌧️|🪟|🕊️|🧊|🫧|ปลดหนี้|ประกันภัย|มหาทาน|ผ้าม่าน|เมตตา|บลู|โซดา/.test(s)) {
+  // 08 Hydrangea Dreams: ปปง., ศาลคาเฟ่, ดอกเบี้ยติดลบ, ประมูลมืด, ฟองสบู่
+  if (/🕵️|⚖️|📜|🖤|📉|🫧|ปปง\.|ฟ้องร้อง|ศาลคาเฟ่|ประมูลมืด|ฟองสบู่|ดอกเบี้ยติดลบ|ตาชั่ง/.test(s)) {
+    return 'indigo-blue';
+  }
+  // 10 Bluebell Magic: แมวส้มแฮ็กเซฟ, โจร, ไวรัส, ล็อกเกอร์, รถขนเงิน, สายลับ
+  if (/🐈‍⬛|🥷|🏦|🦠|🔐|🏴‍☠️|ตู้เซฟ|โจรย่องเบา|ปล้นสุลต่าน|ไวรัสแมวส้ม|ล็อกเกอร์|โจรสลัด|รถขนเงิน|สายลับ/.test(s)) {
+    return 'navy-crimson';
+  }
+  // 12 Violet Dream: ความโลภ, ย้อนศร, ล้มยักษ์, แวมไพร์, โอนหนี้ข้ามภพ, นาฬิกาย้อนเวลา
+  if (/😈|⚡|🚩|🧛|👻|⏳|ความโลภ|ย้อนศร|ล้มยักษ์|ปฏิวัติ|แวมไพร์|ข้ามภพ|ย้อนเวลา|สายฟ้าแลบ/.test(s)) {
+    return 'purple-gold';
+  }
+  // 06 Forget-me-Not: ปลดหนี้, ประกันภัย, ผ้าม่าน, แช่แข็งบัญชี, โอนผิดข้ามโลก, พายุ
+  if (/👼|🛡️|🌧️|🪟|🕊️|🧊|🌐|⛈️|ปลดหนี้|ประกันภัย|มหาทาน|ผ้าม่าน|เมตตา|แช่แข็ง|ข้ามโลก|พายุคลั่ง|โซดา/.test(s)) {
     return 'sky-cyan';
   }
-  // 11 Wildflower Meadow: ตรรกะวิบัติ, พลิกขั้ว, เฉลี่ยสุข, กระจกเงา
-  if (/☯️|🌀|🃏|🪞|🌈|🦄|ชะตาเล่นตลก|เฉลี่ยสุข|กระจกเงา|ตรรกะวิบัติ|กาแล็กซี/.test(s)) {
+  // 11 Wildflower Meadow: ตรรกะวิบัติ, พลิกขั้ว, เฉลี่ยสุข, 3 เส้า, สลับโฉนด
+  if (/☯️|🌀|🃏|🪞|🌈|🦄|🔺|🔀|ชะตาเล่นตลก|เฉลี่ยสุข|กระจกเงา|ตรรกะวิบัติ|3 เส้า|สลับโฉนด/.test(s)) {
     return 'prism-chaos';
   }
-  // 05 Sunflower Glow: แจ็กพอต 777, ขอทานเศรษฐี, เต๋าทองคำ, น้ำผึ้ง
-  if (/7️⃣|👑|🚀|💎|🎲|🏆|🥇|💰|🍯|🍮|777|แจ็กพอต|ขอทานเศรษฐี|เต๋าทองคำ|น้ำผึ้ง|พุดดิ้ง/.test(s)) {
+  // 05 Sunflower Glow: แจ็กพอต 777, มิชลิน, ไฮโล, เต๋าทองคำ, เจ้าพ่ออสังหาฯ
+  if (/7️⃣|👑|🚀|💎|🎲|🏆|🥇|💰|⭐|🍯|🍮|777|แจ็กพอต|ขอทานเศรษฐี|เต๋าทองคำ|มิชลิน|ไฮโล|น้ำผึ้ง|พุดดิ้ง/.test(s)) {
     return 'gold-yellow';
   }
-  // 09 Tulip Whisper: กระป๋องคุกกี้, กระปุกหมูแตก, รีวิวไวรัล, ครัวซองต์-พีช
-  if (/🍪|🐷|📸|🔥|🥐|🍊|🍑|🧇|คุกกี้|กระปุกหมู|ไวรัล|คาราเมล|ครัวซองต์|พีช|ส้ม/.test(s)) {
+  // 09 Tulip Whisper: กระป๋องคุกกี้, กระปุกหมู, ไวรัล, ฟีนิกซ์, บัตรเครดิต
+  if (/🍪|🐷|📸|🔥|💳|🥐|🍊|🍑|🧇|คุกกี้|กระปุกหมู|ไวรัล|ฟีนิกซ์|บัตรเครดิต|ครัวซองต์|พีช|ส้ม/.test(s)) {
     return 'orange-peach';
   }
-  // 07 Peony Blush: เพื่อนยืมเงิน, แก๊งเพื่อน, บิลเหมา, ชานม-กาแฟ
-  if (/👯|📣|🧾|🦈|💣|💬|🧋|☕|🍫|เพื่อนยืม|แก๊งเพื่อน|เหมาเลี้ยง|ปลาดุก|ระเบิด|ชานม|มอคค่า|เอสเปรสโซ/.test(s)) {
+  // 07 Peony Blush: เพื่อนยืม, แก๊งเพื่อน, บิลเหมา, ชานม-กาแฟ
+  if (/👯|📣|🧾|🦈|💣|💬|🧋|☕|🍫|เพื่อนยืม|แก๊งเพื่อน|เหมาเลี้ยง|ปลาดุก|ระเบิด|สุลต่านเลี้ยง|ชานม|มอคค่า/.test(s)) {
     return 'tangerine-coral';
   }
   // 03 Rose Garden: ค้ำประกัน, สตรอว์เบอร์รี่-เชอร์รี-คัพเค้ก
   if (/📝|💢|🍓|🍒|🧁|ค้ำประกัน|หมั่นไส้|สตรอว์|เบอร์รี่|เชอร์รี/.test(s)) {
     return 'rose-berry';
   }
-  // 02 Lavender Field: โซ่ล่ามชะตา, สลับกระเป๋า, แม่เหล็ก, ลาเวนเดอร์-เผือก
+  // 02 Lavender Field: โซ่ล่ามชะตา, สลับกระเป๋า, แม่เหล็ก, ลาเวนเดอร์
   if (/🧶|⛓️|💞|🧲|🎭|🔄|🍇|โซ่ล่าม|สลับกระเป๋า|แม่เหล็ก|อยากรวย|อยากจน|ลาเวนเดอร์|เผือก|อัญชัน/.test(s)) {
     return 'violet-pink';
   }
@@ -114,6 +119,9 @@ export function resolveEventTone(outcome) {
   const kwTone = matchToneFromKeywords(hdr, outcome.slots?.[0]?.icon || '');
   if (kwTone) return kwTone;
 
+  if (sid.startsWith('BR_')) {
+    return type === 'JACKPOT' || type === 'MIRACLE' ? 'violet-dream' : 'crimson-red';
+  }
   if (tx === 'FRIEND_OUT') return 'tangerine-coral';
   if (tx === 'FRIEND_IN') return 'lime-yellow';
   if (type === 'JACKPOT') return 'gold-yellow';
@@ -125,12 +133,11 @@ export function resolveEventTone(outcome) {
   return 'zero';
 }
 
-// 2️⃣ สีพื้นหลังด้านหน้าช่องสล็อต (การ์ดเมนูคาเฟ่ 3 ช่อง: เครื่องดื่ม • ท็อปปิ้ง • ขนม)
-// จัดชุดพาเลตต์ Cute Flowers แยกตามตำแหน่งช่องเพื่อให้ 3 ช่องหน้าการ์ดดูสดใสเข้าชุดกันเสมอ
+// 2️⃣ สีพื้นหลังด้านหน้าช่องสล็อต (การ์ดเมนูคาเฟ่ 3 ช่อง)
 const MENU_REEL_SETS = [
-  ['tulip-whisper', 'sunflower-glow', 'cherry-blossom', 'peony-blush'],     // ช่อง 1: เครื่องดื่ม
-  ['forget-me-not', 'daisy-daydream', 'hydrangea-dreams', 'bluebell-magic'], // ช่อง 2: ท็อปปิ้ง
-  ['lavender-field', 'rose-garden', 'wildflower-meadow', 'violet-dream']     // ช่อง 3: ขนม
+  ['tulip-whisper', 'sunflower-glow', 'cherry-blossom', 'peony-blush'],
+  ['forget-me-not', 'daisy-daydream', 'hydrangea-dreams', 'bluebell-magic'],
+  ['lavender-field', 'rose-garden', 'wildflower-meadow', 'violet-dream']
 ];
 
 export function resolveMenuCardTone(menuItem, idx = 0) {
@@ -152,18 +159,15 @@ export function resolveMenuCardTone(menuItem, idx = 0) {
   return reelPool[hashIndex(`${menuItem.icon}${menuItem.label}${idx}`, reelPool.length)];
 }
 
-// 3️⃣ สีพื้นหลังด้านหลังช่องสล็อตทั้ง 3 ช่องของแต่ละชุด (จับคู่ชุดสีเดียวกับอีเวนท์หลักแล้วไล่ 3 เฉดด้วย data-slot-step)
+// 3️⃣ สีพื้นหลังด้านหลังช่องสล็อตทั้ง 3 ช่องของแต่ละชุด
 const SLOT_FALLBACK_POS = ['daisy-daydream', 'sunflower-glow', 'forget-me-not', 'green-mint', 'lavender-field', 'tulip-whisper'];
 const SLOT_FALLBACK_NEG = ['rose-garden', 'peony-blush', 'crimson-red', 'hydrangea-dreams', 'bluebell-magic', 'violet-dream'];
 
 export function resolveSlotCardTone(slotItem, idx = 0, outcome = null) {
   const eventTone = outcome ? resolveEventTone(outcome) : 'zero';
 
-  // เมื่ออีเวนท์หลักมีชุดสีชัดเจน ให้สล็อตทั้ง 3 ช่องใช้ชุดสีดอกไม้เดียวกัน
-  // แล้ว CSS [data-slot-step="0|1|2"] จะไล่เฉด 3 ระดับในพาเลตต์เดียวกันอัตโนมัติ (ช่อง 1 อ่อน -> ช่อง 2 กลาง -> ช่อง 3 เด่น+ใบเขียว)
   if (eventTone && eventTone !== 'zero') {
     const raw = slotItem?.tone || 'zero';
-    // ยกเว้นกรณีช่องกลางหรือช่องแรกเป็นตัวคูณพิเศษหรือขวานผ่าที่เด่นชัด ให้คงความโดดเด่นในธีมดอกไม้
     if (idx === 1 && raw === 'mult' && eventTone !== 'gold-yellow') return 'sunflower-glow';
     return eventTone;
   }
@@ -183,13 +187,14 @@ export function resolveSlotCardTone(slotItem, idx = 0, outcome = null) {
   return 'zero';
 }
 
-// 4️⃣ สีพื้นหลังของสมุดสะสมแสตมป์ 158 ดวง (กระจายครบทั้ง 12 พาเลตต์ Cute Flowers ตามหมวด)
+// 4️⃣ สีพื้นหลังของสมุดสะสมแสตมป์ 200 ดวง (6 หมวด)
 const STAMP_PALETTES = {
   EXPENSE: ['rose-garden', 'peony-blush', 'tulip-whisper', 'hydrangea-dreams', 'bluebell-magic', 'crimson-red'],
   BOON: ['daisy-daydream', 'sunflower-glow', 'cherry-blossom', 'forget-me-not', 'green-mint', 'tulip-whisper'],
   ABSURD: ['wildflower-meadow', 'lavender-field', 'violet-dream', 'hydrangea-dreams', 'daisy-daydream', 'peony-blush'],
   MIRACLE: ['lavender-field', 'sunflower-glow', 'forget-me-not', 'violet-dream', 'cherry-blossom', 'bluebell-magic'],
-  LANDMARK: ['lm-garden', 'lm-sakura', 'lm-meadow', 'lm-beach', 'lm-river', 'teal-emerald']
+  LANDMARK: ['lm-garden', 'lm-sakura', 'lm-meadow', 'lm-beach', 'lm-river', 'teal-emerald'],
+  CHAOS: ['crimson-red', 'violet-dream', 'bluebell-magic', 'peony-blush', 'hydrangea-dreams', 'sunflower-glow']
 };
 
 export function resolveStampTone(stamp) {
@@ -197,18 +202,15 @@ export function resolveStampTone(stamp) {
   const id = String(stamp.id || '');
   const cat = String(stamp.category || '');
 
-  // แสตมป์แลนด์มาร์ก 5 โซน ใช้สีประจำโซนโดยตรง
   if (id.includes('GARDEN')) return 'lm-garden';
   if (id.includes('SAKURA')) return 'lm-sakura';
   if (id.includes('MEADOW')) return 'lm-meadow';
   if (id.includes('BEACH')) return 'lm-beach';
   if (id.includes('RIVER')) return 'lm-river';
 
-  // แสตมป์ที่มีคีย์เวิร์ดเฉพาะ
   const kwTone = matchToneFromKeywords(`${stamp.title || ''} ${stamp.desc || ''}`, stamp.icon || '');
   if (kwTone) return kwTone;
 
-  // กระจายพาเลตต์ Cute Flowers ประจำหมวดอย่างคงที่ (ดวงเดิมได้ดอกไม้เดิมเสมอ)
   const pool = STAMP_PALETTES[cat] || STAMP_PALETTES.MIRACLE;
   return pool[hashIndex(`${id}:${stamp.title}`, pool.length)];
 }

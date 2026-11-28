@@ -35,10 +35,19 @@ const CRON_BOT_PROFILE = {
   avatarUrl: 'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=NongCronJob&backgroundColor=fcefd6'
 };
 const CRON_SPIN_COOLDOWN_MS = 8 * 60 * 1000;
+const SOUL_BOND_MAX_SHARE = 1200;
 
 const spinCooldownMap = new Map();
 const pinVerifyAttemptMap = new Map();
 const registerRateMap = new Map();
+
+// 🔒 คิวล็อกลำดับการปั่นสล็อต (กัน Race Condition เวลาคนปั่นพร้อมกันหรือชน /cron-wake)
+let spinQueueTail = Promise.resolve();
+function runWithSpinLock(taskFn) {
+  const next = spinQueueTail.then(taskFn, taskFn);
+  spinQueueTail = next.catch(() => {});
+  return next;
+}
 
 const setNoCacheHeaders = (res) =>
   res.set({
@@ -59,6 +68,31 @@ const isBotAccount = (userDoc, userId = '') =>
 function isPinAuthorized(userDoc, rawPin) {
   if (!userDoc?.casinoPin || !/^\d{4}$/.test(String(userDoc.casinoPin).trim())) return true;
   return String(rawPin || '').trim() === String(userDoc.casinoPin).trim();
+}
+
+// 🧮 อ่านประวัติสั้นๆ ของผู้เล่นเพื่อส่งให้ Soft Cooldown และอีเวนท์ย้อนเวลา (BR_39)
+function extractSpinMeta(existingDoc) {
+  const txs = Array.isArray(existingDoc?.transactions) ? existingDoc.transactions : [];
+  const spinTxs = txs.filter((t) => t && !['DEPOSIT', 'WITHDRAW'].includes(t.type));
+
+  let lastSpinDelta = 0;
+  if (spinTxs.length > 0) {
+    const latest = spinTxs[spinTxs.length - 1];
+    lastSpinDelta = Number(latest.walletDelta || 0) + Number(latest.bankDelta || 0);
+  }
+
+  let recentBadStreak = 0;
+  for (let i = spinTxs.length - 1; i >= 0 && i >= spinTxs.length - 4; i -= 1) {
+    const net = Number(spinTxs[i].walletDelta || 0) + Number(spinTxs[i].bankDelta || 0);
+    if (net < 0) recentBadStreak += 1;
+    else break;
+  }
+
+  const ownedStampIds = Array.isArray(existingDoc?.collectedStamps)
+    ? existingDoc.collectedStamps.filter((id) => id && !String(id).startsWith('ST_'))
+    : [];
+
+  return { lastSpinDelta, recentBadStreak, ownedStampIds };
 }
 
 async function tryAssignDiscordPinRole(userId) {
@@ -215,228 +249,297 @@ async function buildPlayersRoster() {
   return players.sort((a, b) => a.displayName.localeCompare(b.displayName, 'th'));
 }
 
+const appendEq = (outcome, suffix) => {
+  if (!suffix) return;
+  const base = String(outcome.equationText || '').trim();
+  outcome.equationText = base ? `${base}${suffix}` : suffix.replace(/^\s*(?:➔|•)\s*/, '');
+};
+
 // ==========================================
-// ⚙️ แกนกลางปั่นสล็อต (ใช้ร่วมกันทั้งผู้เล่นจริงและน้องคอร์นจ๊อบ + ค่าตั๋วขั้นบันได + เจาะธนาคาร)
+// ⚙️ แกนกลางปั่นสล็อต (รันภายใต้ Spin Lock กัน Race Condition + รวมยอดเพื่อนไม่ทับกัน)
 // ==========================================
 async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
-  const [roster, worldState] = await Promise.all([buildPlayersRoster(), loadWorldState()]);
-  const currentPlayer = roster.find((p) => p.userId === userId) || formatPlayerDoc(existingDoc);
-  const currentWallet = Number(currentPlayer?.walletBalance ?? existingDoc.walletBalance ?? 0);
-  const currentBank = clampBank(currentPlayer?.bankBalance ?? existingDoc.bankBalance ?? 0);
+  return runWithSpinLock(async () => {
+    // ดึงข้อมูลผู้เล่นล่าสุดในจังหวะที่ได้คิว เพื่อไม่ให้ใช้ยอดเก่าจากก่อนเข้าคิว
+    const [freshUserDoc, roster, worldState] = await Promise.all([
+      User.findOne({ discordId: userId }).lean(),
+      buildPlayersRoster(),
+      loadWorldState()
+    ]);
 
-  // 🎟️ 1. หักค่าตั๋วโยกสล็อตแบบขั้นบันได (คนติดหนี้/หมดตัวฟรี 0 เหรียญ • คนรวยจ่ายและเผาทิ้ง 100%)
-  const spinFee = calculateSpinFee(currentWallet, currentBank);
-  const feeCalc =
-    spinFee > 0
-      ? applyBalanceDelta({
-          walletBalance: currentWallet,
-          bankBalance: currentBank,
-          delta: -spinFee,
-          walletOnly: false
-        })
-      : { newWallet: currentWallet, newBank: currentBank, usedBank: 0 };
+    const sourceDoc = freshUserDoc || existingDoc;
+    const currentPlayer = roster.find((p) => p.userId === userId) || formatPlayerDoc(sourceDoc);
+    const currentWallet = Number(currentPlayer?.walletBalance ?? sourceDoc.walletBalance ?? 0);
+    const currentBank = clampBank(currentPlayer?.bankBalance ?? sourceDoc.bankBalance ?? 0);
+    const spinMeta = extractSpinMeta(sourceDoc);
 
-  // อัปเดตยอดหลังจ่ายค่าตั๋วให้ roster ชั่วคราวก่อนส่งเข้าเครื่องยนต์
-  const adjustedRoster = roster.map((p) =>
-    p.userId === userId ? { ...p, walletBalance: feeCalc.newWallet, bankBalance: feeCalc.newBank } : p
-  );
+    // 🎟️ 1. หักค่าตั๋วโยกสล็อตแบบขั้นบันได
+    const spinFee = calculateSpinFee(currentWallet, currentBank);
+    const feeCalc =
+      spinFee > 0
+        ? applyBalanceDelta({
+            walletBalance: currentWallet,
+            bankBalance: currentBank,
+            delta: -spinFee,
+            walletOnly: false
+          })
+        : { newWallet: currentWallet, newBank: currentBank, usedBank: 0 };
 
-  // 🎰 2. สุ่มผลสล็อต 3 ช่องตามกติกาสายโหด
-  const outcome = calculateSlotOutcome(feeCalc.newWallet, userId, adjustedRoster, worldState);
+    const adjustedRoster = roster.map((p) =>
+      p.userId === userId ? { ...p, walletBalance: feeCalc.newWallet, bankBalance: feeCalc.newBank } : p
+    );
 
-  // 💸 3. คำนวณการเปลี่ยนยอด 2 บัญชี (รองรับ walletOnly, bankDirect และ seizeBank)
-  const balCalc = applyBalanceDelta({
-    walletBalance: feeCalc.newWallet,
-    bankBalance: feeCalc.newBank,
-    delta: outcome.delta,
-    walletOnly: Boolean(outcome.walletOnly),
-    seizeBank: Boolean(outcome.seizeBank),
-    bankDirect: Boolean(outcome.bankDirect)
-  });
+    // 🎰 2. สุ่มผลสล็อต 3 ช่อง (ส่ง spinMeta สำหรับ Soft Cooldown & อีเวนท์ย้อนเวลา)
+    const outcome = calculateSlotOutcome(feeCalc.newWallet, userId, adjustedRoster, worldState, spinMeta);
 
-  const finalWallet = balCalc.newWallet;
-  const finalBank = balCalc.newBank;
-  const totalWalletDelta = finalWallet - currentWallet;
-  const totalBankDelta = finalBank - currentBank;
-  const totalUsedBank = Number(feeCalc.usedBank || 0) + Number(balCalc.usedBank || 0);
+    // 💸 3. คำนวณการเปลี่ยนยอด 2 บัญชี (รองรับ walletOnly, bankDirect, seizeBank และ extraBankDelta)
+    const balCalc = applyBalanceDelta({
+      walletBalance: feeCalc.newWallet,
+      bankBalance: feeCalc.newBank,
+      delta: Number(outcome.delta || 0),
+      walletOnly: Boolean(outcome.walletOnly),
+      seizeBank: Boolean(outcome.seizeBank),
+      bankDirect: Boolean(outcome.bankDirect)
+    });
 
-  if (balCalc.usedBank > 0 && !outcome.seizeBank && !outcome.bankDirect) {
-    outcome.equationText += ` ➔ (เงินกระเป๋าไม่พอ ระบบดึงจากธนาคารมาช่วยจ่าย -${balCalc.usedBank.toLocaleString()} เหรียญ)`;
-  }
+    const finalWallet = balCalc.newWallet;
+    const finalBank =
+      typeof outcome.extraBankDelta === 'number' && outcome.extraBankDelta !== 0
+        ? clampBank(balCalc.newBank + Math.round(outcome.extraBankDelta))
+        : balCalc.newBank;
 
-  if (spinFee > 0) {
-    outcome.equationText += ` • 🎟️ ค่าตั๋วโยกสล็อต -${spinFee.toLocaleString()} เหรียญ (เผาลดเงินเฟ้อ)`;
-    const prevSink = outcome.sinkInfo || { tipPct: 0, toTipJar: 0, burned: 0 };
-    outcome.sinkInfo = {
-      ...prevSink,
-      burned: Number(prevSink.burned || 0) + spinFee
-    };
-  }
+    let totalWalletDelta = finalWallet - currentWallet;
+    let totalBankDelta = finalBank - currentBank;
+    const totalUsedBank = Number(feeCalc.usedBank || 0) + Number(balCalc.usedBank || 0);
 
-  const validStampId =
-    outcome.stampId && !String(outcome.stampId).startsWith('ST_') ? String(outcome.stampId) : '';
-
-  const netPlayerChange = totalWalletDelta + totalBankDelta;
-  const playerTxType =
-    outcome.txType || (netPlayerChange > 0 ? 'SPIN_WIN' : netPlayerChange < 0 ? 'SPIN_LOSS' : 'SPIN_ZERO');
-
-  const playerTx = buildTransaction({
-    type: playerTxType,
-    title: outcome.headline || outcome.categoryHeader || '🎰 ผลลัพธ์สล็อตคาเฟ่',
-    walletDelta: totalWalletDelta,
-    bankDelta: totalBankDelta,
-    walletAfter: finalWallet,
-    bankAfter: finalBank,
-    burned: Number(outcome.sinkInfo?.burned || 0)
-  });
-
-  const updateQuery = {
-    $set: {
-      walletBalance: finalWallet,
-      bankBalance: finalBank,
-      lastScratchAt: new Date()
-    },
-    $inc: { scratchCount: 1 },
-    ...(validStampId ? { $addToSet: { collectedStamps: validStampId } } : {}),
-    ...(netPlayerChange !== 0 || outcome.seizeBank
-      ? { $push: { transactions: { $each: [playerTx], $slice: -MAX_STATEMENT_ITEMS } } }
-      : {})
-  };
-
-  let updatedUser = await User.findOneAndUpdate({ discordId: userId }, updateQuery, { new: true });
-
-  // 🏦 นิสัยน้องคอร์นจ๊อบ: ถ้ารวยเกิน 2,500 เหรียญในกระเป๋า มีโอกาส 35% แวะฝากธนาคาร 40% เอง
-  let botAutoDeposit = null;
-  if (isBot && updatedUser && updatedUser.walletBalance >= 2500 && Math.random() < 0.35) {
-    const depAmount = Math.floor(updatedUser.walletBalance * 0.4);
-    const depCalc = calculateDeposit(updatedUser.walletBalance, updatedUser.bankBalance, depAmount);
-    if (depCalc.ok) {
-      updatedUser = await User.findOneAndUpdate(
-        { discordId: userId },
-        {
-          $set: { walletBalance: depCalc.newWallet, bankBalance: depCalc.newBank },
-          $push: { transactions: { $each: [depCalc.tx], $slice: -MAX_STATEMENT_ITEMS } }
-        },
-        { new: true }
+    if (balCalc.usedBank > 0 && !outcome.seizeBank && !outcome.bankDirect) {
+      appendEq(
+        outcome,
+        ` ➔ (เงินกระเป๋าไม่พอ ระบบดึงจากธนาคารมาช่วยจ่าย -${balCalc.usedBank.toLocaleString()} เหรียญ)`
       );
-      botAutoDeposit = { amount: depCalc.amount, credited: depCalc.credited, fee: depCalc.fee };
     }
-  }
 
-  const mutationsList = Array.isArray(outcome.friendMutations) ? [...outcome.friendMutations] : [];
+    if (spinFee > 0) {
+      appendEq(outcome, ` • 🎟️ ค่าตั๋วโยกสล็อต -${spinFee.toLocaleString()} เหรียญ (เผาลดเงินเฟ้อ)`);
+      const prevSink = outcome.sinkInfo || { tipPct: 0, toTipJar: 0, burned: 0 };
+      outcome.sinkInfo = {
+        ...prevSink,
+        burned: Number(prevSink.burned || 0) + spinFee
+      };
+    }
 
-  // ⛓️ โซ่ล่ามชะตาทำงาน 1 ครั้งในรอบปั่นถัดไปแล้วสลายตัว
-  if (worldState.soulBonds && worldState.soulBonds[userId] && !outcome.isNewSoulBond) {
-    const partnerId = worldState.soulBonds[userId];
-    delete worldState.soulBonds[userId];
-    delete worldState.soulBonds[partnerId];
+    const validStampId =
+      outcome.stampId && !String(outcome.stampId).startsWith('ST_') ? String(outcome.stampId) : '';
 
-    if (!mutationsList.some((m) => m.userId === partnerId) && outcome.delta !== 0) {
-      const partnerEntry = roster.find((p) => p.userId === partnerId);
-      const sharedDelta = Math.round(outcome.delta * 0.5);
-      if (partnerEntry && sharedDelta !== 0) {
-        const myTitle = formatFriendTitle(currentPlayer);
-        mutationsList.push({
-          userId: partnerId,
-          fallbackName: partnerEntry.displayName,
-          mode: 'DELTA',
-          delta: sharedDelta,
-          walletOnly: false,
-          txType: sharedDelta >= 0 ? 'FRIEND_IN' : 'FRIEND_OUT',
-          reason: `⛓️ โซ่ล่ามชะตากับ ${myTitle} ทำงาน (รับผล 50%)`
-        });
-        outcome.equationText += ` ➔ โซ่ล่ามชะตาทำงาน 1 ครั้ง สะเทือนถึง ${formatFriendTitle(partnerEntry)} รับผลครึ่งหนึ่ง ${sharedDelta > 0 ? '+' : ''}${sharedDelta.toLocaleString()} เหรียญ แล้วด้ายแดงก็ขาดลง!`;
+    const netPlayerChange = totalWalletDelta + totalBankDelta;
+    const playerTxType =
+      outcome.txType || (netPlayerChange > 0 ? 'SPIN_WIN' : netPlayerChange < 0 ? 'SPIN_LOSS' : 'SPIN_ZERO');
+
+    const baseTitle = outcome.headline || outcome.categoryHeader || '🎰 ผลลัพธ์สล็อตคาเฟ่';
+    const txTitle =
+      outcome.outcomeType === 'ZERO' && spinFee > 0
+        ? `${baseTitle} (หักค่าตั๋ว -${spinFee.toLocaleString()})`
+        : baseTitle;
+
+    const playerTx = buildTransaction({
+      type: playerTxType,
+      title: txTitle,
+      walletDelta: totalWalletDelta,
+      bankDelta: totalBankDelta,
+      walletAfter: finalWallet,
+      bankAfter: finalBank,
+      burned: Number(outcome.sinkInfo?.burned || 0)
+    });
+
+    const updateQuery = {
+      $set: {
+        walletBalance: finalWallet,
+        bankBalance: finalBank,
+        lastScratchAt: new Date()
+      },
+      $inc: { scratchCount: 1 },
+      ...(validStampId ? { $addToSet: { collectedStamps: validStampId } } : {}),
+      ...(netPlayerChange !== 0 || outcome.seizeBank || totalBankDelta !== 0
+        ? { $push: { transactions: { $each: [playerTx], $slice: -MAX_STATEMENT_ITEMS } } }
+        : {})
+    };
+
+    let updatedUser = await User.findOneAndUpdate({ discordId: userId }, updateQuery, { new: true });
+
+    // 🏦 นิสัยน้องคอร์นจ๊อบ: ถ้ารวยเกิน 2,500 เหรียญในกระเป๋า มีโอกาส 35% แวะฝากธนาคาร 40% เอง
+    let botAutoDeposit = null;
+    if (isBot && updatedUser && updatedUser.walletBalance >= 2500 && Math.random() < 0.35) {
+      const depAmount = Math.floor(updatedUser.walletBalance * 0.4);
+      const depCalc = calculateDeposit(updatedUser.walletBalance, updatedUser.bankBalance, depAmount);
+      if (depCalc.ok) {
+        updatedUser = await User.findOneAndUpdate(
+          { discordId: userId },
+          {
+            $set: { walletBalance: depCalc.newWallet, bankBalance: depCalc.newBank },
+            $push: { transactions: { $each: [depCalc.tx], $slice: -MAX_STATEMENT_ITEMS } }
+          },
+          { new: true }
+        );
+        botAutoDeposit = { amount: depCalc.amount, credited: depCalc.credited, fee: depCalc.fee };
+        // อัปเดตยอด Delta รวมให้ตรงกับยอดหลังฝากอัตโนมัติ
+        totalWalletDelta = updatedUser.walletBalance - currentWallet;
+        totalBankDelta = clampBank(updatedUser.bankBalance) - currentBank;
       }
     }
-  }
 
-  // 🧾 อัปเดตยอดเงินและลงเดินบัญชีให้เพื่อนที่ได้รับผลกระทบ
-  const affectedFriends = [];
-  if (mutationsList.length > 0) {
-    const rosterMap = new Map(roster.map((p) => [p.userId, p]));
-    const bulkOps = [];
+    const mutationsList = Array.isArray(outcome.friendMutations) ? [...outcome.friendMutations] : [];
 
-    for (const m of mutationsList) {
-      const target = rosterMap.get(m.userId);
-      const fWallet = Number(target?.walletBalance || 0);
-      const fBank = clampBank(target?.bankBalance || 0);
+    // ⛓️ โซ่ล่ามชะตาทำงาน 1 ครั้งในรอบปั่นถัดไปแล้วสลายตัว (จำกัดเพดาน ±1,200 เพื่อไม่ให้คู่หูติดหนี้หลักหมื่น)
+    if (worldState.soulBonds && worldState.soulBonds[userId] && !outcome.isNewSoulBond) {
+      const partnerId = worldState.soulBonds[userId];
+      delete worldState.soulBonds[userId];
+      delete worldState.soulBonds[partnerId];
 
-      let fCalc;
-      if (m.mode === 'SET') {
-        const safeWallet = clampCoins(m.newBalance);
-        fCalc = {
-          newWallet: safeWallet,
-          newBank: fBank,
-          walletDelta: safeWallet - fWallet,
-          bankDelta: 0
-        };
-      } else {
-        fCalc = applyBalanceDelta({
-          walletBalance: fWallet,
-          bankBalance: fBank,
-          delta: Number(m.delta || 0),
-          walletOnly: Boolean(m.walletOnly)
-        });
-      }
-
-      const fTx = buildTransaction({
-        type: m.txType || (fCalc.walletDelta + fCalc.bankDelta >= 0 ? 'FRIEND_IN' : 'FRIEND_OUT'),
-        title: m.reason || 'รายการจากเพื่อนในคาเฟ่',
-        walletDelta: fCalc.walletDelta,
-        bankDelta: fCalc.bankDelta,
-        walletAfter: fCalc.newWallet,
-        bankAfter: fCalc.newBank
-      });
-
-      affectedFriends.push({
-        userId: m.userId,
-        newBalance: fCalc.newWallet,
-        newBankBalance: fCalc.newBank
-      });
-
-      bulkOps.push({
-        updateOne: {
-          filter: { discordId: m.userId },
-          update: {
-            $set: { walletBalance: fCalc.newWallet, bankBalance: fCalc.newBank },
-            $push: { transactions: { $each: [fTx], $slice: -MAX_STATEMENT_ITEMS } }
-          }
+      if (!mutationsList.some((m) => m.userId === partnerId) && outcome.delta !== 0) {
+        const partnerEntry = roster.find((p) => p.userId === partnerId);
+        const rawShared = Math.round(Number(outcome.delta || 0) * 0.5);
+        const sharedDelta = Math.max(-SOUL_BOND_MAX_SHARE, Math.min(SOUL_BOND_MAX_SHARE, rawShared));
+        if (partnerEntry && sharedDelta !== 0) {
+          const myTitle = formatFriendTitle(currentPlayer);
+          mutationsList.push({
+            userId: partnerId,
+            fallbackName: partnerEntry.displayName,
+            mode: 'DELTA',
+            delta: sharedDelta,
+            walletOnly: false,
+            txType: sharedDelta >= 0 ? 'FRIEND_IN' : 'FRIEND_OUT',
+            reason: `⛓️ โซ่ล่ามชะตากับ ${myTitle} ทำงาน (รับผล 50%)`
+          });
+          appendEq(
+            outcome,
+            ` ➔ โซ่ล่ามชะตาทำงาน 1 ครั้ง สะเทือนถึง ${formatFriendTitle(partnerEntry)} รับผล ${sharedDelta > 0 ? '+' : ''}${sharedDelta.toLocaleString()} เหรียญ แล้วด้ายแดงก็ขาดลง!`
+          );
         }
-      });
+      }
     }
 
-    if (bulkOps.length > 0) {
-      await User.bulkWrite(bulkOps, { ordered: false });
+    // 🧾 รวมคำสั่งแก้ไขยอดต่อเพื่อน 1 คนให้เสร็จในหน่วยความจำก่อนเขียนลง DB (กันการเขียนทับกันเมื่อโดนหลายรายการ)
+    const affectedFriends = [];
+    if (mutationsList.length > 0) {
+      const rosterMap = new Map(roster.map((p) => [p.userId, p]));
+      const aggregatedMap = new Map();
+
+      for (const m of mutationsList) {
+        if (!m || !m.userId || m.userId === userId) continue;
+
+        let stateEntry = aggregatedMap.get(m.userId);
+        if (!stateEntry) {
+          const target = rosterMap.get(m.userId);
+          stateEntry = {
+            wallet: Number(target?.walletBalance || 0),
+            bank: clampBank(target?.bankBalance || 0),
+            txs: []
+          };
+          aggregatedMap.set(m.userId, stateEntry);
+        }
+
+        let fCalc;
+        if (m.mode === 'SET') {
+          const safeWallet = clampCoins(m.newBalance);
+          fCalc = {
+            newWallet: safeWallet,
+            newBank: stateEntry.bank,
+            walletDelta: safeWallet - stateEntry.wallet,
+            bankDelta: 0
+          };
+        } else if (m.mode === 'BANK_DELTA') {
+          const dBank = Math.round(Number(m.delta || 0));
+          if (dBank >= 0) {
+            const nextBank = clampBank(stateEntry.bank + dBank);
+            fCalc = {
+              newWallet: stateEntry.wallet,
+              newBank: nextBank,
+              walletDelta: 0,
+              bankDelta: nextBank - stateEntry.bank
+            };
+          } else {
+            fCalc = applyBalanceDelta({
+              walletBalance: stateEntry.wallet,
+              bankBalance: stateEntry.bank,
+              delta: dBank,
+              bankDirect: true
+            });
+          }
+        } else {
+          fCalc = applyBalanceDelta({
+            walletBalance: stateEntry.wallet,
+            bankBalance: stateEntry.bank,
+            delta: Number(m.delta || 0),
+            walletOnly: Boolean(m.walletOnly)
+          });
+        }
+
+        stateEntry.wallet = fCalc.newWallet;
+        stateEntry.bank = fCalc.newBank;
+        stateEntry.txs.push(
+          buildTransaction({
+            type: m.txType || (fCalc.walletDelta + fCalc.bankDelta >= 0 ? 'FRIEND_IN' : 'FRIEND_OUT'),
+            title: m.reason || 'รายการจากเพื่อนในคาเฟ่',
+            walletDelta: fCalc.walletDelta,
+            bankDelta: fCalc.bankDelta,
+            walletAfter: fCalc.newWallet,
+            bankAfter: fCalc.newBank
+          })
+        );
+      }
+
+      const bulkOps = [];
+      for (const [targetId, entry] of aggregatedMap.entries()) {
+        affectedFriends.push({
+          userId: targetId,
+          newBalance: entry.wallet,
+          newBankBalance: entry.bank
+        });
+
+        bulkOps.push({
+          updateOne: {
+            filter: { discordId: targetId },
+            update: {
+              $set: { walletBalance: entry.wallet, bankBalance: entry.bank },
+              $push: { transactions: { $each: entry.txs, $slice: -MAX_STATEMENT_ITEMS } }
+            }
+          }
+        });
+      }
+
+      if (bulkOps.length > 0) {
+        await User.bulkWrite(bulkOps, { ordered: false });
+      }
     }
-  }
 
-  await saveWorldState(worldState);
+    await saveWorldState(worldState);
 
-  const cleanUserStamps = Array.isArray(updatedUser?.collectedStamps)
-    ? updatedUser.collectedStamps.filter((id) => id && !String(id).startsWith('ST_'))
-    : [];
+    const cleanUserStamps = Array.isArray(updatedUser?.collectedStamps)
+      ? updatedUser.collectedStamps.filter((id) => id && !String(id).startsWith('ST_'))
+      : [];
 
-  return {
-    ok: true,
-    userId,
-    previousBalance: currentWallet,
-    newBalance: updatedUser.walletBalance,
-    previousBankBalance: currentBank,
-    newBankBalance: clampBank(updatedUser.bankBalance),
-    walletDelta: totalWalletDelta,
-    bankDelta: totalBankDelta,
-    usedBank: totalUsedBank,
-    spinFee,
-    scratchCount: updatedUser.scratchCount,
-    outcome,
-    unlockedStampId: validStampId || null,
-    collectedStamps: cleanUserStamps,
-    transactions: [...(updatedUser.transactions || [])].reverse(),
-    affectedFriends,
-    landmarks: getWindowLandmarksStatus(worldState.landmarks, roster),
-    tipJar: worldState.cursedTipJar,
-    ...(botAutoDeposit ? { botAutoDeposit } : {})
-  };
+    return {
+      ok: true,
+      userId,
+      previousBalance: currentWallet,
+      newBalance: updatedUser.walletBalance,
+      previousBankBalance: currentBank,
+      newBankBalance: clampBank(updatedUser.bankBalance),
+      walletDelta: totalWalletDelta,
+      bankDelta: totalBankDelta,
+      usedBank: totalUsedBank,
+      spinFee,
+      scratchCount: updatedUser.scratchCount,
+      outcome,
+      unlockedStampId: validStampId || null,
+      collectedStamps: cleanUserStamps,
+      transactions: [...(updatedUser.transactions || [])].reverse(),
+      affectedFriends,
+      landmarks: getWindowLandmarksStatus(worldState.landmarks, roster),
+      tipJar: worldState.cursedTipJar,
+      ...(botAutoDeposit ? { botAutoDeposit } : {})
+    };
+  });
 }
 
 // ==========================================

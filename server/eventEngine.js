@@ -1,5 +1,5 @@
 // server/eventEngine.js
-// 🎰 เครื่องยนต์สล็อตสายโหดระดับตึง (เสีย ~58%, โซเชียลพบปะเพื่อนหนักขึ้น, ธนาคารได้อย่างเสียอย่าง, บทลงโทษความโลภ)
+// 🎰 เครื่องยนต์สล็อตสายโหด 200 เหตุการณ์ (158 เดิม + 42 หมวดดุดัน CHAOS • Soft Cooldown • กัน Fall-through)
 
 const {
   BASE_ECONOMIC_UNIT,
@@ -14,10 +14,13 @@ const {
 } = require('./events/absurdAndMeta');
 const { DAILY_EXPENSE_TUPLE, DAILY_BOON_TUPLE } = require('./events/dailyEvents');
 const { generateCafeMenuForOutcome } = require('./events/cafeMenuCatalog');
+const { CHAOS_CATEGORY_META, BRUTAL_STAMPS, generateBrutalChaosEvent } = require('./events/brutalEvents');
 const { applyTipJarSink } = require('./utils/economy');
 
 const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+const ALL_STAMP_CATEGORIES = [...STAMP_CATEGORIES, CHAOS_CATEGORY_META];
 
 // 🏷️ จัดรูปแบบชื่อเพื่อน ("คุณ...")
 const formatFriendTitle = (p) => {
@@ -66,7 +69,7 @@ const calculateCafeAverageWealth = (roster = []) => {
   return Math.min(8500, Math.max(BASE_ECONOMIC_UNIT, Math.round(pos.reduce((a, v) => a + v, 0) / pos.length)));
 };
 
-// ⚖️ ฐานคำนวณความเสี่ยง: นับรวมเงินฝากธนาคาร 60% เพื่อป้องกันคนแอบซ่อนเงินในธนาคารแล้วจ่ายค่าปรับถูก
+// ⚖️ ฐานคำนวณความเสี่ยง: นับรวมเงินฝากธนาคาร 60%
 const computeRiskRefBase = (walletBal = 0, bankBal = 0) => {
   const w = Number(walletBal || 0);
   const b = Math.max(0, Number(bankBal || 0));
@@ -90,7 +93,7 @@ const formatDesc = (rawText) => {
 const stampLookupMap = new Map();
 const slot = (icon, label, sub, tone) => ({ icon, label, sub, tone });
 
-// 💸 ตัวช่วยสร้างคำสั่งแก้ไขยอดเพื่อน
+// 💸 ตัวช่วยสร้างคำสั่งแก้ไขยอดเพื่อน (รองรับ DELTA / BANK_DELTA / SET)
 const mutDelta = (p, delta, reason, walletOnly = false, txType = '') => ({
   userId: p.userId,
   fallbackName: p.displayName,
@@ -99,6 +102,16 @@ const mutDelta = (p, delta, reason, walletOnly = false, txType = '') => ({
   walletOnly: Boolean(walletOnly),
   txType: txType || (delta >= 0 ? 'FRIEND_IN' : 'FRIEND_OUT'),
   reason: reason || 'รายการจากอีเวนท์คาเฟ่'
+});
+
+const mutBankDelta = (p, delta, reason, txType = '') => ({
+  userId: p.userId,
+  fallbackName: p.displayName,
+  mode: 'BANK_DELTA',
+  delta: Math.round(Number(delta || 0)),
+  walletOnly: false,
+  txType: txType || (delta >= 0 ? 'FRIEND_IN' : 'FRIEND_OUT'),
+  reason: reason || 'รายการตู้เซฟจากอีเวนท์คาเฟ่'
 });
 
 const mutSetWallet = (p, newWalletBalance, reason, txType = 'FRIEND_SWAP') => ({
@@ -144,7 +157,7 @@ const recordLostWallet = (worldState, ownerName, amount, lostReason = 'ทำห
   if (worldState.lostWallets.length > 30) worldState.lostWallets.shift();
 };
 
-// ⚙️ คอมไพเลอร์ตาราง Tuple (คิดฐานรวมธนาคาร 60% เพื่อให้คนรวยมีเดิมพันสูงจริง)
+// ⚙️ คอมไพเลอร์ตาราง Tuple
 const compileCatalogTuple = (t, startBal, startBank, isBoon, stampId = '') => {
   const [min, max, [i1, l1, s1], [i2, l2, s2], [i3, s3], catHdr, headline, msg, reason, calcMode = 'FLAT'] = t;
   const refBase = computeRiskRefBase(startBal, startBank);
@@ -201,7 +214,6 @@ const compileCatalogTuple = (t, startBal, startBank, isBoon, stampId = '') => {
       undefined, { stampId }
     );
   }
-  // สายโหด: เพิ่มค่าใช้จ่ายคงที่ขึ้นอีก 20%
   const scaledLoss = Math.round((val * 1.2) / 5) * 5;
   return pack(
     scaledLoss >= 250 ? 'DIVIDER' : 'TAX', catHdr, headline, msg, -scaledLoss,
@@ -212,7 +224,7 @@ const compileCatalogTuple = (t, startBal, startBank, isBoon, stampId = '') => {
 };
 
 // ==========================================
-// 🏰 1. เครื่องยนต์ตลาดหุ้น "แลนด์มาร์กริมหน้าต่างคาเฟ่ 5 โซน" (22% — ปะทะกันดุขึ้น)
+// 🏰 1. เครื่องยนต์ตลาดหุ้น "แลนด์มาร์กริมหน้าต่างคาเฟ่ 5 โซน"
 // ==========================================
 const generateWindowLandmarkEvent = (startBal, startBank, activePlayerId, roster, worldState) => {
   const activePlayerObj = roster.find((p) => p.userId === activePlayerId);
@@ -245,7 +257,7 @@ const generateWindowLandmarkEvent = (startBal, startBank, activePlayerId, roster
     );
   }
 
-  // 🟡 กรณีที่ 2: ผู้เล่นที่ปั่นสล็อต คือ "เจ้าของหุ้นโซนนี้เอง" (เพิ่มบิลค่าซ่อมบำรุง/ภาษีที่ดิน 32%)
+  // 🟡 กรณีที่ 2: ผู้เล่นที่ปั่นสล็อต คือ "เจ้าของหุ้นโซนนี้เอง"
   if (lm.ownerId === activePlayerId) {
     const currentRate = LANDMARK_TIER_RATES[lm.tier] || 17;
     const ownerRoll = Math.random();
@@ -260,7 +272,7 @@ const generateWindowLandmarkEvent = (startBal, startBank, activePlayerId, roster
         -maintCost,
         `คุณเป็นเจ้าของโต๊ะ ${lmFullTitle} ขั้นที่ ${lm.tier} (${currentRate}%) ➔ จ่ายค่าบำรุงรักษาประจำรอบ -${maintCost.toLocaleString()} เหรียญ = ยอดหักสุทธิ -${maintCost.toLocaleString()} เหรียญทอง`,
         [[lm.icon, `ขั้นที่ ${lm.tier} (${currentRate}%)`, 'เจ้าของต้องดูแลวิว', 'zero'], ['🧰', 'บิลค่าบำรุงรักษา!', 'เช็ดกระจก & ภาษีที่ดิน', 'tax'], ['💸', `-${maintCost.toLocaleString()}`, 'จ่ายค่าดูแลโต๊ะสวย!', 'divide']],
-        undefined, { txType: 'LANDMARK' }
+        undefined, { stampId: 'BR_01', txType: 'LANDMARK' }
       );
     }
 
@@ -329,7 +341,7 @@ const generateWindowLandmarkEvent = (startBal, startBank, activePlayerId, roster
     );
   }
 
-  // 🔴 กรณีที่ 3: โต๊ะริมหน้าต่างโซนนี้มีเจ้าของอยู่แล้ว และคนอื่นปั่นมาเจอ (เก็บค่าชมวิวโหดขึ้นและบ่อยขึ้น!)
+  // 🔴 กรณีที่ 3: โต๊ะริมหน้าต่างโซนนี้มีเจ้าของอยู่แล้ว และคนอื่นปั่นมาเจอ
   const ownerTitle = currentOwnerObj ? formatFriendTitle(currentOwnerObj) : (lm.ownerName || 'ผู้ถือหุ้น');
   const baseRate = LANDMARK_TIER_RATES[lm.tier] || 17;
   const ownedCountByHolder = worldState.landmarks.filter((x) => x.ownerId === lm.ownerId && x.tier > 0).length;
@@ -351,7 +363,6 @@ const generateWindowLandmarkEvent = (startBal, startBank, activePlayerId, roster
 
   const actionRoll = Math.random() * 100;
 
-  // 52% จ่ายค่าริมหน้าต่างให้เจ้าของ (หักภาษี 10% เผาทิ้งให้ร้าน เพื่อลดเงินเฟ้อ)
   if (actionRoll < 52) {
     const tollAmt = Math.max(55, Math.round((cafeAvg * effectiveTollRate) / 100));
     const ownerNet = Math.max(10, Math.round(tollAmt * 0.90));
@@ -501,7 +512,7 @@ const generateWindowLandmarkEvent = (startBal, startBank, activePlayerId, roster
 };
 
 // ==========================================
-// 🤝 2. เครื่องยนต์พบปะเพื่อน & ยืมเงินฉบับสายโหด (18% ของเกม • 32% ได้ / 68% เสียหนัก)
+// 🤝 2. เครื่องยนต์พบปะเพื่อน & ยืมเงินฉบับสายโหด (ติดแสตมป์ BR_02 – BR_06)
 // ==========================================
 const generateBrutalSocialLoanEvent = (startBal, startBank, activePlayerId, roster, worldState) => {
   const otherPlayers = roster.filter((p) => p.userId !== activePlayerId);
@@ -512,7 +523,6 @@ const generateBrutalSocialLoanEvent = (startBal, startBank, activePlayerId, rost
   const myRefBase = computeRiskRefBase(startBal, startBank);
   const socialRoll = Math.random() * 100;
 
-  // 🟢 1. ยืมเงินเพื่อนโหด (32%): ดึง 25%–50% ของฐานทรัพย์สินเพื่อน แต่หักค่าธรรมเนียมนายหน้า 15% เผาทิ้ง!
   if (socialRoll < 32) {
     const richFriends = otherPlayers.filter((p) => Number(p.walletBalance || 0) + Math.max(0, Number(p.bankBalance || 0)) > 150);
     const friend = pickRandom(richFriends.length > 0 ? richFriends : otherPlayers);
@@ -536,11 +546,10 @@ const generateBrutalSocialLoanEvent = (startBal, startBank, activePlayerId, rost
       `ดึงเงินจาก ${fTitle} จำนวน -${rawPull.toLocaleString()} เหรียญ (หักข้ามธนาคารได้) ➔ หักค่านายหน้าเผาทิ้ง 15% (-${brokerBurn.toLocaleString()}) ➔ คุณได้รับสุทธิ +${netReceived.toLocaleString()} เหรียญทอง`,
       [['📱', 'ทักยืมสายโหด!', `เป้าหมายคือ ${fTitle}`, 'win'], ['🔥', `หักนายหน้า -${brokerBurn}`, 'เผาลดเงินเฟ้อ 15%', 'tax'], ['🤝', `+${netReceived.toLocaleString()}`, `ดึงจาก ${fTitle}!`, 'win']],
       [mutDelta(friend, -rawPull, `🤝 โดน ${myTitle} ทักมายืมเงินก้อนโต (${pct}%)`, false, 'FRIEND_OUT')],
-      { txType: 'FRIEND_IN', burnedExtra: brokerBurn }
+      { stampId: 'BR_02', txType: 'FRIEND_IN', burnedExtra: brokerBurn }
     );
   }
 
-  // 🔴 2. เพื่อนมายืมเงินโหด (26%): ดึง 25%–55% จากฐานทรัพย์สินรวมของคุณ (ทะลุถึงธนาคาร!)
   if (socialRoll < 58) {
     const friend = pickRandom(otherPlayers);
     const fTitle = formatFriendTitle(friend);
@@ -563,11 +572,10 @@ const generateBrutalSocialLoanEvent = (startBal, startBank, activePlayerId, rost
       `ฐานทรัพย์สินประเมิน ${myRefBase.toLocaleString()} ➔ โดน ${fTitle} ยืมเงินโหด -${lendAmt.toLocaleString()} เหรียญ (เพื่อนได้รับ +${friendGets.toLocaleString()} • ค่าธรรมเนียมเผาทิ้ง ${brokerBurn.toLocaleString()}) = ยอดหักสุทธิ -${lendAmt.toLocaleString()} เหรียญทอง`,
       [['💬', fTitle, 'ทักแชทขอยืมด่วน!', 'tax'], ['🙏', `ขูดไป ${pct}%!`, 'ชาติหน้าตอนบ่ายคืนนะ!', 'tax'], ['💸', `-${lendAmt.toLocaleString()}`, `โอนให้ ${fTitle}!`, 'divide']],
       [mutDelta(friend, friendGets, `💸 ยืมเงินก้อนโตจาก ${myTitle} สำเร็จ`, false, 'FRIEND_IN')],
-      { txType: 'FRIEND_OUT', burnedExtra: brokerBurn }
+      { stampId: 'BR_03', txType: 'FRIEND_OUT', burnedExtra: brokerBurn }
     );
   }
 
-  // 🔴 3. โดนจับเซ็นค้ำประกันเพื่อนหนีหนี้ (16%): หาคนที่ติดหนี้หนักที่สุดในร้าน แล้วบังคับคุณจ่ายหนี้แทน!
   if (socialRoll < 74) {
     const debtors = [...otherPlayers].filter((p) => Number(p.walletBalance || 0) < 0).sort((a, b) => a.walletBalance - b.walletBalance);
     const target = debtors.length > 0 ? debtors[0] : pickRandom(otherPlayers);
@@ -584,11 +592,10 @@ const generateBrutalSocialLoanEvent = (startBal, startBank, activePlayerId, rost
       `โดนบังคับจ่ายหนี้ค้ำประกันแทน ${tTitle} จำนวน -${bailAmt.toLocaleString()} เหรียญ (${bailPct}% ของหนี้) โปะเข้าบัญชีของ ${tTitle} ทันที! = ยอดหักสุทธิ -${bailAmt.toLocaleString()} เหรียญทอง`,
       [['📝', 'ลายเซ็นค้ำประกัน!', `ลูกหนี้คือ ${tTitle}`, 'tax'], ['🏃', 'เพื่อนหนีไปแล้ว!', 'เจ้าหนี้มาทวงที่คุณแทน', 'divide'], ['💸', `-${bailAmt.toLocaleString()}`, `จ่ายโปะหนี้ให้ ${tTitle}!`, 'divide']],
       [mutDelta(target, bailAmt, `📝 ${myTitle} โดนบังคับจ่ายหนี้ค้ำประกันโปะให้คุณ!`, false, 'FRIEND_IN')],
-      { txType: 'FRIEND_OUT' }
+      { stampId: 'BR_04', txType: 'FRIEND_OUT' }
     );
   }
 
-  // 🔴 4. แก๊งเพื่อน 2–3 คนรุมไถค่ากาแฟ (14%): แท็กทีมกันมารุมขอเงินพร้อมกัน!
   if (socialRoll < 88 && otherPlayers.length >= 2) {
     const gangSize = Math.min(3, otherPlayers.length);
     const gang = [...otherPlayers].sort(() => Math.random() - 0.5).slice(0, gangSize);
@@ -604,11 +611,10 @@ const generateBrutalSocialLoanEvent = (startBal, startBank, activePlayerId, rost
       `โดนแก๊งเพื่อน ${gang.length} คน (${gangNames}) รุมไถคนละ -${perFriend.toLocaleString()} เหรียญ รวมทั้งหมด -${totalDrain.toLocaleString()} เหรียญ โอนเข้ากระเป๋าเพื่อนทุกคนจริง! = ยอดหักสุทธิ -${totalDrain.toLocaleString()} เหรียญทอง`,
       [['👯', `แก๊ง ${gang.length} คนรุม!`, 'ล้อมโต๊ะไว้ทุกทาง', 'tax'], ['🧋', `คนละ -${perFriend}`, 'สั่งเมนูแพงสุดทุกคน', 'tax'], ['💸', `-${totalDrain.toLocaleString()}`, 'จ่ายเรียบทั้งแก๊ง!', 'divide']],
       gang.map((g) => mutDelta(g, perFriend, `👯 แท็กทีมรุมไถค่ากาแฟจาก ${myTitle} สำเร็จ!`, false, 'FRIEND_IN')),
-      { txType: 'FRIEND_OUT' }
+      { stampId: 'BR_05', txType: 'FRIEND_OUT' }
     );
   }
 
-  // 🔴 5. บิลเหมาเลี้ยงทั้งร้าน (12%): เผลอปากไวบอก "มื้อนี้ผมเลี้ยงเอง!"
   const headCount = Math.max(3, roster.length);
   const perHead = randInt(40, 70);
   const totalBill = Math.min(2200, Math.max(300, headCount * perHead));
@@ -627,12 +633,12 @@ const generateBrutalSocialLoanEvent = (startBal, startBank, activePlayerId, rost
     `เหมาเลี้ยงทั้งร้าน ${headCount} คน × ${perHead} เหรียญ = จ่ายรวม -${totalBill.toLocaleString()} เหรียญ (แบ่งให้ ${luckyNames} คนละ +${tipPerLucky.toLocaleString()} • เผาเข้าคลังร้าน ${burnedCafeBill.toLocaleString()}) = ยอดหักสุทธิ -${totalBill.toLocaleString()} เหรียญทอง`,
     [['📣', 'มื้อนี้เลี้ยงเอง!', `ทั้งร้าน ${headCount} ชีวิต`, 'tax'], ['🧾', 'บิลยาวเป็นหางว่าว', 'สั่งเบิ้ลกันทุกคน!', 'divide'], ['💸', `-${totalBill.toLocaleString()}`, 'จ่ายหน้าซีดทั้งน้ำตา!', 'divide']],
     luckyFriends.map((f) => mutDelta(f, tipPerLucky, `🍰 กินฟรีจากบิลเหมาทั้งร้านของ ${myTitle}`, false, 'FRIEND_IN')),
-    { txType: 'FRIEND_OUT', burnedExtra: burnedCafeBill }
+    { stampId: 'BR_06', txType: 'FRIEND_OUT', burnedExtra: burnedCafeBill }
   );
 };
 
 // ==========================================
-// 🏦 3. เครื่องยนต์เจาะตู้เซฟธนาคาร & ขวานผ่า & โจรย่องเบา (10% — โซนเสียหนัก)
+// 🏦 3. เครื่องยนต์เจาะตู้เซฟธนาคาร & ขวานผ่า & โจรย่องเบา (ติดแสตมป์ BR_07 – BR_11)
 // ==========================================
 const generateBankRaidAndHeistEvent = (startBal, startBank, activePlayerId, roster) => {
   const otherPlayers = roster.filter((p) => p.userId !== activePlayerId);
@@ -641,7 +647,6 @@ const generateBankRaidAndHeistEvent = (startBal, startBank, activePlayerId, rost
   const refBase = computeRiskRefBase(startBal, startBank);
   const r = Math.random() * 100;
 
-  // 1. 🕵️ ปปง. คาเฟ่ตรวจสอบบัญชีธนาคาร (35%) — ธนาคารได้อย่างเสียอย่าง!
   if (r < 35) {
     if (startBank >= 200) {
       const taxPct = pickRandom([22, 28, 34, 38]);
@@ -653,7 +658,7 @@ const generateBankRaidAndHeistEvent = (startBal, startBank, activePlayerId, rost
         -taxAmt,
         `เงินในธนาคารมี ${startBank.toLocaleString()} เหรียญ ➔ โดน ปปง. คาเฟ่ตรวจบัญชีหักภาษี -${taxPct}% ออกจากธนาคารโดยตรง -${taxAmt.toLocaleString()} เหรียญ = ยอดหักสุทธิ -${taxAmt.toLocaleString()} เหรียญทอง`,
         [['🕵️', 'ปปง. บุกตรวจ!', 'สงสัยเงินฝากในธนาคาร', 'tax'], ['🏦', `หักตู้เซฟ -${taxPct}%`, `จากยอดฝาก ${startBank.toLocaleString()}`, 'divide'], ['💸', `-${taxAmt.toLocaleString()}`, 'ตัดจากธนาคารโดยตรง!', 'divide']],
-        undefined, { bankDirect: true, txType: 'SPIN_LOSS' }
+        undefined, { stampId: 'BR_07', bankDirect: true, txType: 'SPIN_LOSS' }
       );
     }
     const fineAmt = Math.max(70, Math.round((refBase * 22) / 100));
@@ -664,11 +669,10 @@ const generateBankRaidAndHeistEvent = (startBal, startBank, activePlayerId, rost
       -fineAmt,
       `ฐานทรัพย์สินประเมิน ${refBase.toLocaleString()} ➔ โดนปรับข้อหาถือเงินสดนอกระบบ -22% = ยอดหักสุทธิ -${fineAmt.toLocaleString()} เหรียญทอง`,
       [['🕵️', 'ปปง. คาเฟ่ตรวจ!', 'บัญชีธนาคารว่างเปล่า', 'tax'], ['📋', 'ข้อหาเงินนอกระบบ', 'ไม่ยอมเปิดบัญชีฝาก', 'tax'], ['💸', `-${fineAmt.toLocaleString()}`, 'จ่ายค่าปรับทันที!', 'divide']],
-      undefined, { txType: 'SPIN_LOSS' }
+      undefined, { stampId: 'BR_08', txType: 'SPIN_LOSS' }
     );
   }
 
-  // 2. 🐈‍⬛ แฮ็กเกอร์แมวส้มเจาะตู้เซฟธนาคาร (25%) — หักจากธนาคารตรงๆ + แอบแบ่งให้เพื่อนดวงดี 1 คน!
   if (r < 60) {
     const stealPct = pickRandom([18, 24, 30, 35]);
     const targetPool = startBank >= 150 ? startBank : refBase;
@@ -692,11 +696,10 @@ const generateBankRaidAndHeistEvent = (startBal, startBank, activePlayerId, rost
       } = ยอดหักสุทธิ -${stolenAmt.toLocaleString()} เหรียญทอง`,
       [['🐈‍⬛', 'แฮ็กเกอร์แมวส้ม!', 'เหยียบคีย์บอร์ดเจาะรหัส', 'tax'], ['🏦', `เจาะตู้เซฟ -${stealPct}%`, luckyFriend ? `แบ่งให้ ${fTitle} ด้วย` : 'เงินปลิวว่อน!', 'divide'], ['💥', `-${stolenAmt.toLocaleString()}`, 'ตู้เซฟแตกยับ!', 'divide']],
       luckyFriend ? [mutDelta(luckyFriend, friendCut, `🐈‍⬛ แมวส้มแฮ็กตู้เซฟ ${myTitle} แล้วคาบเงินมาฝากคุณ!`, false, 'FRIEND_IN')] : undefined,
-      { bankDirect: startBank >= 150, txType: 'SPIN_LOSS', burnedExtra: burnedAmt, skipTipJarSink: Boolean(luckyFriend) }
+      { stampId: 'BR_09', bankDirect: startBank >= 150, txType: 'SPIN_LOSS', burnedExtra: burnedAmt, skipTipJarSink: Boolean(luckyFriend) }
     );
   }
 
-  // 3. 🪓 ขวานผ่าทรัพย์สิน (20%) — คิดฐานรวมธนาคาร 60%
   if (r < 80) {
     const div = pickRandom([2, 3, 4]);
     const s1 = -randInt(3, 6) * 10;
@@ -705,11 +708,11 @@ const generateBankRaidAndHeistEvent = (startBal, startBank, activePlayerId, rost
     return pack(
       'DIVIDER', '🪓 วิกฤตขวานผ่ากระเป๋า', `ทรัพย์สินถูกขวานผ่าหารออก 1 ใน ${div}!`, pickRandom(FLAVOR_MESSAGES.DIVIDER), netDelta,
       `ฐานทรัพย์สินประเมิน ${refBase.toLocaleString()} ➔ โดนขวานผ่าหาร ÷ ${div} หักไป -${cutAmt.toLocaleString()} เหรียญ ➔ หักค่าตกใจอีก ${s1} = ยอดหักสุทธิ ${netDelta.toLocaleString()} เหรียญทอง`,
-      [['⚠️', `${s1}`, 'ค่าตกใจ', 'tax'], ['🌪️', 'วิกฤต!', 'ฟองสบู่คาเฟ่แตก', 'tax'], ['🪓', `÷${div}`, `ผ่าหาร ÷${div}!`, 'divide']]
+      [['⚠️', `${s1}`, 'ค่าตกใจ', 'tax'], ['🌪️', 'วิกฤต!', 'ฟองสบู่คาเฟ่แตก', 'tax'], ['🪓', `÷${div}`, `ผ่าหาร ÷${div}!`, 'divide']],
+      undefined, { stampId: 'BR_10' }
     );
   }
 
-  // 4. 🥷 โจรย่องเบา (20%) — คิดฐานรวมธนาคาร 60%
   const stealPct = pickRandom([25, 35, 45, 55]);
   const s1 = randInt(1, 3) * 10;
   const flatTheft = randInt(3, 7) * 10;
@@ -718,12 +721,13 @@ const generateBankRaidAndHeistEvent = (startBal, startBank, activePlayerId, rost
   return pack(
     'THEFT', '🥷 อีเวนต์โจรย่องเบา', `โดนโจรล้วงกระเป๋าฉกเงินไป -${stealPct}%!`, pickRandom(FLAVOR_MESSAGES.THEFT), netDelta,
     `ฐานทรัพย์สินประเมิน ${refBase.toLocaleString()} ➔ โดนโจรฉกไป -${stealPct}% เป็นเงิน -${pctStolen.toLocaleString()} เหรียญ ➔ โดนแมวคาบไปอีก -${flatTheft} กู้คืนมาได้ +${s1} = ยอดหักสุทธิ ${netDelta.toLocaleString()} เหรียญทอง`,
-    [['🪙', `+${s1}`, 'เหรียญล่อโจร', 'zero'], ['🐈‍⬛', `-${flatTheft}`, 'แมวส้มคาบไป', 'tax'], ['🥷', `-${stealPct}%`, `โจรฉกทรัพย์ -${stealPct}%!`, 'divide']]
+    [['🪙', `+${s1}`, 'เหรียญล่อโจร', 'zero'], ['🐈‍⬛', `-${flatTheft}`, 'แมวส้มคาบไป', 'tax'], ['🥷', `-${stealPct}%`, `โจรฉกทรัพย์ -${stealPct}%!`, 'divide']],
+    undefined, { stampId: 'BR_11' }
   );
 };
 
 // ==========================================
-// 🌟 4. เครื่องยนต์ปาฏิหาริย์, กับดักความโลภ, กระเป๋าหล่น & มัลติเพลเยอร์ (17%)
+// 🌟 4. เครื่องยนต์ปาฏิหาริย์, กับดักความโลภ, กระเป๋าหล่น & มัลติเพลเยอร์ (แก้ Fall-through แล้ว)
 // ==========================================
 const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, worldState) => {
   const otherPlayers = roster.filter((p) => p.userId !== activePlayerId);
@@ -732,9 +736,9 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
   const refBase = computeRiskRefBase(startBal, startBank);
   const totalNetWorth = startBal + startBank;
 
-  // สาย 1A: สุ่มเข้า 34 อีเวนต์ตรรกะวิบัติ (ปรับน้ำหนักเป็น ลบ 65% / บวก 35%)
-  if (Math.random() < 0.32) {
-    const wantNegative = Math.random() < 0.65;
+  // สาย 1A: สุ่มเข้า 34 อีเวนต์ตรรกะวิบัติ
+  if (Math.random() < 0.34) {
+    const wantNegative = Math.random() < 0.62;
     const indexed = ABSURD_DUAL_TUPLE.map((item, idx) => ({ item, idx }));
     const filtered = indexed.filter((x) => (wantNegative ? !x.item[0] : Boolean(x.item[0])));
     const picked = pickRandom(filtered.length > 0 ? filtered : indexed);
@@ -781,25 +785,40 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // พูลปาฏิหาริย์ & มัลติเพลเยอร์ (เพิ่มน้ำหนักอีเวนท์เจอเพื่อน, ยึดทรัพย์, กระเป๋าหล่น และกับดักความโลภ)
-  const eventPool = [
+  // กรองเฉพาะอีเวนท์ที่เข้าเงื่อนไขจริงก่อนสุ่ม (อุดรูรั่ว Fall-through แจกโรบินฮู้ดฟรี)
+  const hasOthers = otherPlayers.length > 0;
+  const hasRichSultan = otherPlayers.some((p) => p.walletBalance > 50);
+  const hasGoliath = otherPlayers.some((p) => (Number(p.walletBalance || 0) + Math.max(0, Number(p.bankBalance || 0))) > 150);
+  const canCapsule = Boolean(worldState.timeCapsule) || startBal > 100;
+  const sortedAllForSwap = [...roster].sort((a, b) => b.walletBalance - a.walletBalance);
+  const canRankSwap =
+    sortedAllForSwap.length >= 2 &&
+    sortedAllForSwap[0].userId !== sortedAllForSwap[sortedAllForSwap.length - 1].userId &&
+    sortedAllForSwap[0].walletBalance !== sortedAllForSwap[sortedAllForSwap.length - 1].walletBalance;
+  const sortedOthersForWant = [...otherPlayers].sort((a, b) => b.walletBalance - a.walletBalance);
+  const canWantSwap =
+    sortedOthersForWant.length > 0 &&
+    (startBal !== sortedOthersForWant[0].walletBalance || startBal !== sortedOthersForWant[sortedOthersForWant.length - 1].walletBalance);
+
+  const rawPool = [
     'GREED_TRAP', 'GREED_TRAP',
     'ALESTIA_SEIZURE', 'ALESTIA_SEIZURE',
     'LOST_AND_FOUND_WALLET', 'LOST_AND_FOUND_WALLET', 'LOST_AND_FOUND_WALLET',
-    'RANDOM_WALLET_SWAP', 'RANDOM_WALLET_SWAP',
-    'STEAL_SULTAN', 'STEAL_SULTAN',
-    'COMMUNITY_TAX_MAGNET', 'COMMUNITY_TAX_MAGNET',
-    'DAVID_VS_GOLIATH', 'DAVID_VS_GOLIATH',
-    'RUSSIAN_ROULETTE', 'RUSSIAN_ROULETTE',
-    'DEBT_TIME_BOMB', 'SOUL_BOND_TWINS', 'REVERSE_RANK_SWAP',
-    'SPREAD_THE_LOVE_DEBT', 'COMMUNISM_EQUALIZER', 'MIRROR_COPY_CAT', 'WANT_RICH_POOR',
-    'TIME_CAPSULE_VAULT', 'QUANTUM_MULTIPLIER_DICE', 'TIP_JAR_SMASH',
+    ...(hasOthers ? ['RANDOM_WALLET_SWAP', 'RANDOM_WALLET_SWAP', 'COMMUNITY_TAX_MAGNET', 'COMMUNITY_TAX_MAGNET', 'DEBT_TIME_BOMB', 'SOUL_BOND_TWINS', 'SPREAD_THE_LOVE_DEBT', 'COMMUNISM_EQUALIZER', 'MIRROR_COPY_CAT'] : []),
+    ...(hasRichSultan ? ['STEAL_SULTAN', 'STEAL_SULTAN'] : []),
+    ...(hasGoliath ? ['DAVID_VS_GOLIATH', 'DAVID_VS_GOLIATH'] : []),
+    ...(otherPlayers.length >= 3 ? ['RUSSIAN_ROULETTE', 'RUSSIAN_ROULETTE'] : []),
+    ...(canRankSwap ? ['REVERSE_RANK_SWAP'] : []),
+    ...(canWantSwap ? ['WANT_RICH_POOR'] : []),
+    ...(canCapsule ? ['TIME_CAPSULE_VAULT'] : []),
+    'QUANTUM_MULTIPLIER_DICE', 'TIP_JAR_SMASH',
     'BEGGAR_BILLIONAIRE', 'POLARITY_FLIP', 'ALESTIA_DEBT_CLEAR',
     'CAFE_LOTTO_777', 'ROBIN_HOOD', 'DEBT_INSURANCE', 'ALESTIA_RAIN_MAKER'
   ];
-  const chosen = pickRandom(eventPool);
 
-  // 🔥 กับดักความโลภ (โลภมากลาภหาย: ยิ่งถือทรัพย์สินรวมสูง ยิ่งโดนหักหนักและโหดมาก!)
+  const chosen = pickRandom(rawPool);
+
+  // 🔥 กับดักความโลภ (ติดแสตมป์ BR_12)
   if (chosen === 'GREED_TRAP') {
     if (totalNetWorth >= 1200) {
       const greedPct = totalNetWorth >= 6000 ? pickRandom([45, 50, 60]) : pickRandom([30, 38, 45]);
@@ -821,7 +840,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
         } = ยอดหักสุทธิ -${penalty.toLocaleString()} เหรียญทอง`,
         [['😈', 'โลภมากลาภหาย!', `มีรวม ${totalNetWorth.toLocaleString()}`, 'tax'], ['⚡', `ฟ้าผ่า -${greedPct}%!`, 'ทะลุทั้งกระเป๋า & ธนาคาร', 'divide'], ['💸', `-${penalty.toLocaleString()}`, 'บทเรียนคนรวย!', 'divide']],
         poorFriend ? [mutDelta(poorFriend, donateAmt, `⚡ รับเงินสงเคราะห์จากสายฟ้าลงโทษความโลภของ ${myTitle}`, false, 'FRIEND_IN')] : undefined,
-        { burnedExtra: burnedAmt, skipTipJarSink: Boolean(poorFriend) }
+        { stampId: 'BR_12', burnedExtra: burnedAmt, skipTipJarSink: Boolean(poorFriend) }
       );
     }
     const mercyGift = randInt(25, 55) * 10;
@@ -831,16 +850,17 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
       `สายฟ้าแห่งความโลภสแกนดูบัญชีคุณแล้วพบว่าทรัพย์สินรวมยังไม่ถึงเกณฑ์คนรวย เทพธิดาเลยสงสารโปรยเหรียญปลอบขวัญมาให้ตั้งตัว +${mercyGift.toLocaleString()} เหรียญค่ะ`,
       mercyGift,
       `ทรัพย์สินรวม ${totalNetWorth.toLocaleString()} (ไม่เข้าข่ายคนโลภ) ➔ รับเงินปลอบขวัญ +${mercyGift.toLocaleString()} เหรียญ = ยอดได้รับสุทธิ +${mercyGift.toLocaleString()} เหรียญทอง`,
-      [['🕊️', 'สแกนความโลภ', 'ผ่านฉลุยเพราะยังจน!', 'win'], ['✨', 'เทพธิดาเมตตา', 'มอบทุนตั้งตัวให้', 'miracle'], ['🪙', `+${mercyGift.toLocaleString()}`, 'รับไปสู้ชีวิตต่อ!', 'miracle']]
+      [['🕊️', 'สแกนความโลภ', 'ผ่านฉลุยเพราะยังจน!', 'win'], ['✨', 'เทพธิดาเมตตา', 'มอบทุนตั้งตัวให้', 'miracle'], ['🪙', `+${mercyGift.toLocaleString()}`, 'รับไปสู้ชีวิตต่อ!', 'miracle']],
+      undefined, { stampId: 'BR_12' }
     );
   }
 
-  // 👛 กระเป๋าตังค์หล่นหาย & เก็บกระเป๋าตังค์ได้ (เฉพาะเงินในกระเป๋า — ธนาคารยังรอด!)
+  // 👛 กระเป๋าตังค์หล่นหาย & เก็บกระเป๋าตังค์ได้
   if (chosen === 'LOST_AND_FOUND_WALLET') {
     const lostWallets = worldState.lostWallets || [];
     if (startBal > 0 && (lostWallets.length === 0 || Math.random() < 0.80)) {
       const lostAmount = startBal;
-      const recoverableAmt = Math.max(1, Math.round(lostAmount * 0.70)); // 30% เผาทิ้งลดเงินเฟ้อ
+      const recoverableAmt = Math.max(1, Math.round(lostAmount * 0.70));
       const bankSafeNote = startBank > 0 ? ` (โชคดีที่เงินในธนาคาร ${startBank.toLocaleString()} เหรียญยังรอด!)` : '';
       const loseScenarios = [
         ['MC_LOST_DANCE', '👛 วิกฤตกระเป๋าตังค์หล่นหายกลางทาง', 'มัวแต่เดินเต้นดุ๊กดิ๊ก ทำกระเป๋าตังค์หล่นหาย เงินในกระเป๋ากลายเป็น 0 ทันที!', `คุณเดินเต้นดุ๊กดิ๊กฮัมเพลงออกจากคาเฟ่จนกระเป๋าตังค์ที่มีเงินอยู่ ${lostAmount.toLocaleString()} เหรียญทองกระเด็นหลุดหายไปทั้งใบ เงินติดตัวกลายเป็น 0 ทันทีค่ะ${bankSafeNote}`, 'ทำตกไว้ตอนเดินเต้นดุ๊กดิ๊กหน้าร้าน', ['🕺', 'เดินเต้นดุ๊กดิ๊ก', `มี ${lostAmount.toLocaleString()} เหรียญ`]],
@@ -898,7 +918,8 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
         [['🍪', 'กระป๋องคุกกี้แดง', 'ไม่ใช่คุกกี้แต่เป็นตังค์!', 'zero'], ['🌳', 'เอาไปฝังไว้ -45%!', 'ดันลืมว่าฝังไว้ต้นไหน', 'tax'], ['🕳️', `-${buriedAmt.toLocaleString()}`, 'จะมีใครมาขุดเจอไหมเนี่ย!', 'divide']],
         undefined, { stampId: 'MC_COOKIE_BURY', walletOnly: true, skipTipJarSink: true }
       );
-    } else if (worldState.timeCapsule) {
+    }
+    if (worldState.timeCapsule) {
       const cap = worldState.timeCapsule;
       const maturedAmt = Math.round(cap.amount * 1.25);
       worldState.timeCapsule = null;
@@ -914,7 +935,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     }
   }
 
-  // 🎲 ลูกเต๋าทองคำวัดใจบาริสต้า (สายโหด: 40% ได้ / 60% โดนผ่า)
+  // 🎲 ลูกเต๋าทองคำวัดใจบาริสต้า
   if (chosen === 'QUANTUM_MULTIPLIER_DICE') {
     const factor = pickRandom([2, 3]);
     if (Math.random() < 0.40) {
@@ -957,8 +978,8 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 1. 🧲 แม่เหล็กดึงดูดทรัพย์ (ดูด 8%–15% จากเพื่อนทั้งร้าน!)
-  if (chosen === 'COMMUNITY_TAX_MAGNET' && otherPlayers.length > 0) {
+  // 🧲 แม่เหล็กดึงดูดทรัพย์
+  if (chosen === 'COMMUNITY_TAX_MAGNET' && hasOthers) {
     const pct = randInt(8, 15);
     const mutations = [];
     let totalSucked = 0;
@@ -981,39 +1002,37 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 2. 🪓 ลูกกระจ๊อกล้มยักษ์ (ยึด 35% จากสุลต่าน 3 อันดับแรก — ทะลุถึงธนาคารได้!)
-  if (chosen === 'DAVID_VS_GOLIATH' && otherPlayers.length > 0) {
+  // 🪓 ลูกกระจ๊อกล้มยักษ์
+  if (chosen === 'DAVID_VS_GOLIATH' && hasGoliath) {
     const top3 = [...otherPlayers]
       .filter((p) => (Number(p.walletBalance || 0) + Math.max(0, Number(p.bankBalance || 0))) > 150)
       .sort((a, b) => (b.walletBalance + (b.bankBalance || 0)) - (a.walletBalance + (a.bankBalance || 0)))
       .slice(0, 3);
-    if (top3.length > 0) {
-      let totalSeized = 0;
-      const mutations = [];
-      const names = [];
-      top3.forEach((s) => {
-        const sRef = computeRiskRefBase(s.walletBalance, s.bankBalance);
-        const cut = Math.min(1800, Math.max(40, Math.round(sRef * 0.35)));
-        totalSeized += cut;
-        names.push(formatFriendTitle(s));
-        mutations.push(mutDelta(s, -cut, `🪓 โดน ${myTitle} ปฏิวัติยึดทรัพย์สุลต่าน 35%`, false));
-      });
-      const myShare = Math.round(totalSeized * 0.85);
-      const burnedRevolution = totalSeized - myShare;
-      return pack(
-        'MIRACLE', '🪓 ปาฏิหาริย์ลูกกระจ๊อกล้มยักษ์',
-        `ยึดทรัพย์ 35% จากสุลต่าน 3 อันดับแรกมาเข้ากระเป๋าคุณ +${myShare.toLocaleString()} เหรียญ!`,
-        'ประกายไฟแห่งการปฏิวัติจุดติดแล้ว! ปั่นเจอตรากองกำลังโค่นล้มมหาเศรษฐี ยึดทรัพย์สุลต่านอันดับต้นๆ ในร้าน (ทะลุถึงธนาคาร!) มาแบ่งให้คุณเน้นๆ เลยค่ะ',
-        myShare,
-        `ยึดทรัพย์ 35% จากสุลต่าน ${names.join(' และ ')} รวม ${totalSeized.toLocaleString()} เหรียญ (ค่าปฏิวัติเผาทิ้ง ${burnedRevolution.toLocaleString()}) ➔ คุณได้รับสุทธิ +${myShare.toLocaleString()} เหรียญทอง`,
-        [['🚩', 'ปฏิวัติ!', 'ลูกกระจ๊อกล้มยักษ์', 'miracle'], ['👑', 'ยึดสุลต่าน 35%', 'โค่นบัลลังก์มหาเศรษฐี', 'miracle'], ['💎', `+${myShare.toLocaleString()}`, 'รับส่วนแบ่งเต็มๆ!', 'miracle']],
-        mutations, { stampId: 'MC_GOLIATH', burnedExtra: burnedRevolution }
-      );
-    }
+    let totalSeized = 0;
+    const mutations = [];
+    const names = [];
+    top3.forEach((s) => {
+      const sRef = computeRiskRefBase(s.walletBalance, s.bankBalance);
+      const cut = Math.min(1800, Math.max(40, Math.round(sRef * 0.35)));
+      totalSeized += cut;
+      names.push(formatFriendTitle(s));
+      mutations.push(mutDelta(s, -cut, `🪓 โดน ${myTitle} ปฏิวัติยึดทรัพย์สุลต่าน 35%`, false));
+    });
+    const myShare = Math.round(totalSeized * 0.85);
+    const burnedRevolution = totalSeized - myShare;
+    return pack(
+      'MIRACLE', '🪓 ปาฏิหาริย์ลูกกระจ๊อกล้มยักษ์',
+      `ยึดทรัพย์ 35% จากสุลต่าน 3 อันดับแรกมาเข้ากระเป๋าคุณ +${myShare.toLocaleString()} เหรียญ!`,
+      'ประกายไฟแห่งการปฏิวัติจุดติดแล้ว! ปั่นเจอตรากองกำลังโค่นล้มมหาเศรษฐี ยึดทรัพย์สุลต่านอันดับต้นๆ ในร้าน (ทะลุถึงธนาคาร!) มาแบ่งให้คุณเน้นๆ เลยค่ะ',
+      myShare,
+      `ยึดทรัพย์ 35% จากสุลต่าน ${names.join(' และ ')} รวม ${totalSeized.toLocaleString()} เหรียญ (ค่าปฏิวัติเผาทิ้ง ${burnedRevolution.toLocaleString()}) ➔ คุณได้รับสุทธิ +${myShare.toLocaleString()} เหรียญทอง`,
+      [['🚩', 'ปฏิวัติ!', 'ลูกกระจ๊อกล้มยักษ์', 'miracle'], ['👑', 'ยึดสุลต่าน 35%', 'โค่นบัลลังก์มหาเศรษฐี', 'miracle'], ['💎', `+${myShare.toLocaleString()}`, 'รับส่วนแบ่งเต็มๆ!', 'miracle']],
+      mutations, { stampId: 'MC_GOLIATH', burnedExtra: burnedRevolution }
+    );
   }
 
-  // 3. 💣 ระเบิดเวลาสลับหนี้
-  if (chosen === 'DEBT_TIME_BOMB' && otherPlayers.length > 0) {
+  // 💣 ระเบิดเวลาสลับหนี้
+  if (chosen === 'DEBT_TIME_BOMB' && hasOthers) {
     const v = pickRandom(otherPlayers);
     const vTitle = formatFriendTitle(v);
     if (startBal < 0) {
@@ -1041,8 +1060,8 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 4. 🪞 กระจกเงาสะท้อนดวง (เฉพาะกระเป๋า — ธนาคารปลอดภัย)
-  if (chosen === 'MIRROR_COPY_CAT' && otherPlayers.length > 0) {
+  // 🪞 กระจกเงาสะท้อนดวง
+  if (chosen === 'MIRROR_COPY_CAT' && hasOthers) {
     const t = pickRandom(otherPlayers);
     const tTitle = formatFriendTitle(t);
     const copiedBal = Number(t.walletBalance || 0);
@@ -1058,8 +1077,8 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 5. 🦈 ปลาดุกยิงหนี้กระจาย
-  if (chosen === 'SPREAD_THE_LOVE_DEBT' && otherPlayers.length > 0) {
+  // 🦈 ปลาดุกยิงหนี้กระจาย
+  if (chosen === 'SPREAD_THE_LOVE_DEBT' && hasOthers) {
     const totalDebt = startBal < 0 ? Math.abs(startBal) : randInt(25, 50) * 10;
     const share = Math.max(15, Math.round(totalDebt / otherPlayers.length));
     return pack(
@@ -1074,8 +1093,8 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 6. ⚖️ สรรพากรเฉลี่ยสุข (เฉพาะเงินในกระเป๋า — ธนาคารปลอดภัย)
-  if (chosen === 'COMMUNISM_EQUALIZER' && otherPlayers.length > 0) {
+  // ⚖️ สรรพากรเฉลี่ยสุข
+  if (chosen === 'COMMUNISM_EQUALIZER' && hasOthers) {
     const allSum = roster.reduce((acc, p) => acc + Number(p.walletBalance || 0), 0);
     const eqShare = Math.round(allSum / roster.length);
     const netDelta = eqShare - startBal;
@@ -1091,7 +1110,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 7. 🎰 รัสเซียนรูเล็ตต์กระเป๋าตังค์ (สายโหด: โอกาสโดนตัวเอง 40%!)
+  // 🎰 รัสเซียนรูเล็ตต์กระเป๋าตังค์
   if (chosen === 'RUSSIAN_ROULETTE' && otherPlayers.length >= 3) {
     const threeFriends = [...otherPlayers].sort(() => Math.random() - 0.5).slice(0, 3);
     const selfObj = activePlayerObj || { userId: activePlayerId, displayName: 'คุณ', walletBalance: startBal, bankBalance: startBank };
@@ -1128,7 +1147,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 8. 💸 มหาทานบาริสต้า
+  // 💸 มหาทานบาริสต้า
   if (chosen === 'ALESTIA_RAIN_MAKER') {
     const rainGift = randInt(2, 6) * 100;
     return pack(
@@ -1143,8 +1162,8 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 9. ⛓️ สัญญาผูกมิตรโซ่ล่ามชะตา
-  if (chosen === 'SOUL_BOND_TWINS' && otherPlayers.length > 0) {
+  // ⛓️ สัญญาผูกมิตรโซ่ล่ามชะตา
+  if (chosen === 'SOUL_BOND_TWINS' && hasOthers) {
     const partner = pickRandom(otherPlayers);
     const partnerTitle = formatFriendTitle(partner);
     const bondBonus = randInt(20, 45) * 10;
@@ -1163,42 +1182,39 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 10. 🔄 ยืนสลับตำแหน่งย้อนศร (สลับเฉพาะกระเป๋าตังค์ — ธนาคารปลอดภัย)
-  if (chosen === 'REVERSE_RANK_SWAP' && roster.length >= 2) {
-    const sortedAll = [...roster].sort((a, b) => b.walletBalance - a.walletBalance);
-    const top1 = sortedAll[0];
-    const botLast = sortedAll[sortedAll.length - 1];
-    if (top1 && botLast && top1.userId !== botLast.userId && top1.walletBalance !== botLast.walletBalance) {
-      const topTitle = formatFriendTitle(top1);
-      const botTitle = formatFriendTitle(botLast);
-      const topOld = top1.walletBalance;
-      const botOld = botLast.walletBalance;
-      let myNetDelta = 300;
-      let mutations = [
-        mutSetWallet(top1, botOld, `🔄 สลับกระเป๋าอันดับ 1 กับ ${botTitle}`),
-        mutSetWallet(botLast, topOld, `🔄 สลับกระเป๋าอันดับบ๊วยกับ ${topTitle}`)
-      ];
-      if (activePlayerId === top1.userId) {
-        myNetDelta = botOld - startBal;
-        mutations = [mutSetWallet(botLast, topOld, `🔄 สลับกระเป๋าอันดับบ๊วยกับ ${topTitle}`)];
-      } else if (activePlayerId === botLast.userId) {
-        myNetDelta = topOld - startBal;
-        mutations = [mutSetWallet(top1, botOld, `🔄 สลับกระเป๋าอันดับ 1 กับ ${botTitle}`)];
-      }
-      return pack(
-        myNetDelta >= 0 ? 'MIRACLE' : 'DIVIDER', '🔄 ปาฏิหาริย์ยืนสลับตำแหน่งย้อนศร',
-        `สลับกระเป๋าอันดับ 1 "${topTitle}" กับอันดับสุดท้าย "${botTitle}" ทันที!`,
-        'เทพธิดาจับกระเป๋าตังค์อันดับ 1 คว่ำลง แล้วยกอันดับบ๊วยสุดขึ้นมานั่งแทนที่ สลับยอดกระเป๋ากันแบบสายฟ้าแลบ (ส่วนเงินในธนาคารยังปลอดภัยค่ะ)',
-        myNetDelta,
-        `สลับยอดกระเป๋าของ ${topTitle} (${topOld.toLocaleString()}) กับ ${botTitle} (${botOld.toLocaleString()}) = ${myNetDelta >= 0 ? 'ยอดได้รับสุทธิ +' + myNetDelta.toLocaleString() : 'ยอดหักสุทธิ ' + myNetDelta.toLocaleString()} เหรียญทอง`,
-        [['👑', topTitle, `เดิมมี ${topOld.toLocaleString()}`, 'miracle'], ['🔄', 'สลับขั้วกระเป๋า!', 'เงินธนาคารยังปลอดภัย', 'miracle'], ['🚀', botTitle, 'สลับยอดสำเร็จทันที!', 'miracle']],
-        mutations, { stampId: 'MC_RANK_SWAP', walletOnly: true, skipTipJarSink: true }
-      );
+  // 🔄 ยืนสลับตำแหน่งย้อนศร
+  if (chosen === 'REVERSE_RANK_SWAP' && canRankSwap) {
+    const top1 = sortedAllForSwap[0];
+    const botLast = sortedAllForSwap[sortedAllForSwap.length - 1];
+    const topTitle = formatFriendTitle(top1);
+    const botTitle = formatFriendTitle(botLast);
+    const topOld = top1.walletBalance;
+    const botOld = botLast.walletBalance;
+    let myNetDelta = 300;
+    let mutations = [
+      mutSetWallet(top1, botOld, `🔄 สลับกระเป๋าอันดับ 1 กับ ${botTitle}`),
+      mutSetWallet(botLast, topOld, `🔄 สลับกระเป๋าอันดับบ๊วยกับ ${topTitle}`)
+    ];
+    if (activePlayerId === top1.userId) {
+      myNetDelta = botOld - startBal;
+      mutations = [mutSetWallet(botLast, topOld, `🔄 สลับกระเป๋าอันดับบ๊วยกับ ${topTitle}`)];
+    } else if (activePlayerId === botLast.userId) {
+      myNetDelta = topOld - startBal;
+      mutations = [mutSetWallet(top1, botOld, `🔄 สลับกระเป๋าอันดับ 1 กับ ${botTitle}`)];
     }
+    return pack(
+      myNetDelta >= 0 ? 'MIRACLE' : 'DIVIDER', '🔄 ปาฏิหาริย์ยืนสลับตำแหน่งย้อนศร',
+      `สลับกระเป๋าอันดับ 1 "${topTitle}" กับอันดับสุดท้าย "${botTitle}" ทันที!`,
+      'เทพธิดาจับกระเป๋าตังค์อันดับ 1 คว่ำลง แล้วยกอันดับบ๊วยสุดขึ้นมานั่งแทนที่ สลับยอดกระเป๋ากันแบบสายฟ้าแลบ (ส่วนเงินในธนาคารยังปลอดภัยค่ะ)',
+      myNetDelta,
+      `สลับยอดกระเป๋าของ ${topTitle} (${topOld.toLocaleString()}) กับ ${botTitle} (${botOld.toLocaleString()}) = ${myNetDelta >= 0 ? 'ยอดได้รับสุทธิ +' + myNetDelta.toLocaleString() : 'ยอดหักสุทธิ ' + myNetDelta.toLocaleString()} เหรียญทอง`,
+      [['👑', topTitle, `เดิมมี ${topOld.toLocaleString()}`, 'miracle'], ['🔄', 'สลับขั้วกระเป๋า!', 'เงินธนาคารยังปลอดภัย', 'miracle'], ['🚀', botTitle, 'สลับยอดสำเร็จทันที!', 'miracle']],
+      mutations, { stampId: 'MC_RANK_SWAP', walletOnly: true, skipTipJarSink: true }
+    );
   }
 
-  // 11. 🔄 สลับกระเป๋าตังค์แบบสุ่ม (เฉพาะกระเป๋า — ธนาคารปลอดภัย)
-  if (chosen === 'RANDOM_WALLET_SWAP' && otherPlayers.length > 0) {
+  // 🔄 สลับกระเป๋าตังค์แบบสุ่ม
+  if (chosen === 'RANDOM_WALLET_SWAP' && hasOthers) {
     const diffCandidates = otherPlayers.filter((p) => p.walletBalance !== startBal);
     const f = pickRandom(diffCandidates.length > 0 ? diffCandidates : otherPlayers);
     const fTitle = formatFriendTitle(f);
@@ -1216,32 +1232,30 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 12. 🥷 ปฏิบัติการปล้นสุลต่านอันดับ 1 (ฉก 30%–55% จากกระเป๋าสุลต่าน!)
-  if (chosen === 'STEAL_SULTAN' && otherPlayers.length > 0) {
+  // 🥷 ปฏิบัติการปล้นสุลต่านอันดับ 1
+  if (chosen === 'STEAL_SULTAN' && hasRichSultan) {
     const topSultan = [...otherPlayers].sort((a, b) => b.walletBalance - a.walletBalance)[0];
-    if (topSultan && topSultan.walletBalance > 50) {
-      const sTitle = formatFriendTitle(topSultan);
-      const stealPct = pickRandom([30, 40, 50, 55]);
-      const stolenAmt = Math.max(40, Math.round((topSultan.walletBalance * stealPct) / 100));
-      return pack(
-        'MIRACLE', '🥷 ปฏิบัติการปล้นสุลต่านอันดับ 1',
-        `บุกขโมยเงินจากกระเป๋าของ "${sTitle}" สำเร็จ +${stolenAmt.toLocaleString()} เหรียญ!`,
-        `คุณสวมหน้ากากจอมโจรย่องเข้าห้อง VIP ของสุลต่าน "${sTitle}" แล้วกวาดเหรียญทองในกระเป๋าของเขามาถึง ${stealPct}% โอนเข้ากระเป๋าคุณแบบเนียนกริบเลยค่ะ`,
-        stolenAmt,
-        `สุลต่าน ${sTitle} มีในกระเป๋า ${topSultan.walletBalance.toLocaleString()} ➔ ฉกมา ${stealPct}% ได้เงิน +${stolenAmt.toLocaleString()} เหรียญ! = ยอดได้รับสุทธิ +${stolenAmt.toLocaleString()} เหรียญทอง`,
-        [['👑', sTitle, `มี ${topSultan.walletBalance.toLocaleString()} เหรียญ`, 'win'], ['🥷', `ฉกมา ${stealPct}%!`, 'ปฏิบัติการปล้นสุลต่าน', 'miracle'], ['💰', `+${stolenAmt.toLocaleString()}`, 'โอนเข้ากระเป๋าคุณ!', 'miracle']],
-        [mutDelta(topSultan, -stolenAmt, `🥷 โดน ${myTitle} ย่องปล้นกระเป๋าสุลต่าน ${stealPct}%`, true)],
-        { stampId: 'MC_STEAL_SULTAN' }
-      );
-    }
+    const sTitle = formatFriendTitle(topSultan);
+    const stealPct = pickRandom([30, 40, 50, 55]);
+    const stolenAmt = Math.max(40, Math.round((topSultan.walletBalance * stealPct) / 100));
+    return pack(
+      'MIRACLE', '🥷 ปฏิบัติการปล้นสุลต่านอันดับ 1',
+      `บุกขโมยเงินจากกระเป๋าของ "${sTitle}" สำเร็จ +${stolenAmt.toLocaleString()} เหรียญ!`,
+      `คุณสวมหน้ากากจอมโจรย่องเข้าห้อง VIP ของสุลต่าน "${sTitle}" แล้วกวาดเหรียญทองในกระเป๋าของเขามาถึง ${stealPct}% โอนเข้ากระเป๋าคุณแบบเนียนกริบเลยค่ะ`,
+      stolenAmt,
+      `สุลต่าน ${sTitle} มีในกระเป๋า ${topSultan.walletBalance.toLocaleString()} ➔ ฉกมา ${stealPct}% ได้เงิน +${stolenAmt.toLocaleString()} เหรียญ! = ยอดได้รับสุทธิ +${stolenAmt.toLocaleString()} เหรียญทอง`,
+      [['👑', sTitle, `มี ${topSultan.walletBalance.toLocaleString()} เหรียญ`, 'win'], ['🥷', `ฉกมา ${stealPct}%!`, 'ปฏิบัติการปล้นสุลต่าน', 'miracle'], ['💰', `+${stolenAmt.toLocaleString()}`, 'โอนเข้ากระเป๋าคุณ!', 'miracle']],
+      [mutDelta(topSultan, -stolenAmt, `🥷 โดน ${myTitle} ย่องปล้นกระเป๋าสุลต่าน ${stealPct}%`, true)],
+      { stampId: 'MC_STEAL_SULTAN' }
+    );
   }
 
-  // 13. 🤪/🤩 รู้สึกว่าอยากจน / อยากรวย (เฉพาะกระเป๋า — โอกาสอยากจน 60% / อยากรวย 40%)
-  if (chosen === 'WANT_RICH_POOR' && otherPlayers.length > 0) {
-    const sorted = [...otherPlayers].sort((a, b) => b.walletBalance - a.walletBalance);
-    const richest = sorted[0];
-    const poorest = sorted[sorted.length - 1];
-    if (Math.random() < 0.60 && poorest && startBal !== poorest.walletBalance) {
+  // 🤪/🤩 รู้สึกว่าอยากจน / อยากรวย
+  if (chosen === 'WANT_RICH_POOR' && canWantSwap) {
+    const richest = sortedOthersForWant[0];
+    const poorest = sortedOthersForWant[sortedOthersForWant.length - 1];
+    const pickPoor = Math.random() < 0.60 ? startBal !== poorest.walletBalance : startBal === richest.walletBalance;
+    if (pickPoor) {
       const pTitle = formatFriendTitle(poorest);
       const pOld = Number(poorest.walletBalance || 0);
       const netDelta = pOld - startBal;
@@ -1255,24 +1269,23 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
         [mutSetWallet(poorest, startBal, `🤪 โดน ${myTitle} (ติสต์อยากจน) สลับกระเป๋าตังค์`)],
         { stampId: 'MC_WANT_POOR', walletOnly: true, skipTipJarSink: true }
       );
-    } else if (richest && startBal !== richest.walletBalance) {
-      const rTitle = formatFriendTitle(richest);
-      const rOld = Number(richest.walletBalance || 0);
-      const netDelta = rOld - startBal;
-      return pack(
-        'MIRACLE', '🤩 ปาฏิหาริย์ฟ้าประทานสลับบัลลังก์',
-        `ตะโกนว่าอยากรวย เลยได้สลับกระเป๋ากับสุลต่าน "${rTitle}" ทันที!`,
-        `คุณตะโกนลั่นร้านว่าอยากรวย! สวรรค์เลยสั่งสลับกระเป๋าตังค์ของคุณกับคนที่พกเงินสดเยอะที่สุดอย่าง "${rTitle}" ทันทีค่ะ (เงินในธนาคารไม่ถูกสลับ)`,
-        netDelta,
-        `สลับกระเป๋ากับสุลต่าน ${rTitle} ที่มี ${rOld.toLocaleString()} เหรียญ = ${netDelta >= 0 ? 'ยอดได้รับสุทธิ +' + netDelta.toLocaleString() : 'ยอดหักสุทธิ ' + netDelta.toLocaleString()} เหรียญทอง`,
-        [['🙏', `${startBal.toLocaleString()}`, 'ตะโกนว่าอยากรวย!', 'zero'], ['🤩', 'สลับสุลต่าน!', `ยึดกระเป๋า ${rTitle}`, 'miracle'], ['👑', `${rOld.toLocaleString()}`, 'กลายเป็นเศรษฐีทันที!', 'miracle']],
-        [mutSetWallet(richest, startBal, `🤩 โดน ${myTitle} (ตะโกนอยากรวย) สลับกระเป๋าตังค์`)],
-        { stampId: 'MC_WANT_RICH', walletOnly: true, skipTipJarSink: true }
-      );
     }
+    const rTitle = formatFriendTitle(richest);
+    const rOld = Number(richest.walletBalance || 0);
+    const netDelta = rOld - startBal;
+    return pack(
+      'MIRACLE', '🤩 ปาฏิหาริย์ฟ้าประทานสลับบัลลังก์',
+      `ตะโกนว่าอยากรวย เลยได้สลับกระเป๋ากับสุลต่าน "${rTitle}" ทันที!`,
+      `คุณตะโกนลั่นร้านว่าอยากรวย! สวรรค์เลยสั่งสลับกระเป๋าตังค์ของคุณกับคนที่พกเงินสดเยอะที่สุดอย่าง "${rTitle}" ทันทีค่ะ (เงินในธนาคารไม่ถูกสลับ)`,
+      netDelta,
+      `สลับกระเป๋ากับสุลต่าน ${rTitle} ที่มี ${rOld.toLocaleString()} เหรียญ = ${netDelta >= 0 ? 'ยอดได้รับสุทธิ +' + netDelta.toLocaleString() : 'ยอดหักสุทธิ ' + netDelta.toLocaleString()} เหรียญทอง`,
+      [['🙏', `${startBal.toLocaleString()}`, 'ตะโกนว่าอยากรวย!', 'zero'], ['🤩', 'สลับสุลต่าน!', `ยึดกระเป๋า ${rTitle}`, 'miracle'], ['👑', `${rOld.toLocaleString()}`, 'กลายเป็นเศรษฐีทันที!', 'miracle']],
+      [mutSetWallet(richest, startBal, `🤩 โดน ${myTitle} (ตะโกนอยากรวย) สลับกระเป๋าตังค์`)],
+      { stampId: 'MC_WANT_RICH', walletOnly: true, skipTipJarSink: true }
+    );
   }
 
-  // 14. 👑 ขอทานเศรษฐี
+  // 👑 ขอทานเศรษฐี
   if (chosen === 'BEGGAR_BILLIONAIRE') {
     const megaGrant = randInt(9, 22) * 100;
     const debtForgiven = startBal < 0 ? Math.abs(startBal) : 0;
@@ -1290,7 +1303,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 15. ☯️ ชะตาเล่นตลก (พลิกขั้วเฉพาะเงินในกระเป๋า — ธนาคารปลอดภัย)
+  // ☯️ ชะตาเล่นตลก
   if (chosen === 'POLARITY_FLIP') {
     if (startBal === 0) {
       const chaosVal = Math.random() < 0.4 ? 555 : -555;
@@ -1321,7 +1334,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 16. 👼 อเลสเทียปลดหนี้
+  // 👼 อเลสเทียปลดหนี้
   if (chosen === 'ALESTIA_DEBT_CLEAR') {
     if (startBal < 0) {
       const debtCleared = Math.abs(startBal);
@@ -1346,7 +1359,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 17. 🔨 อเลสเทียยึดทรัพย์สิน (อายัดทั้งกระเป๋าและธนาคาร + เผา 70% ทิ้งถาวร!)
+  // 🔨 อเลสเทียยึดทรัพย์สิน
   if (chosen === 'ALESTIA_SEIZURE') {
     const walletDelta = 1 - startBal;
     const seizedWallet = startBal > 1 ? startBal - 1 : 0;
@@ -1387,7 +1400,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 18. 🎰 สล็อตเรียงตอง 777
+  // 🎰 สล็อตเรียงตอง 777
   if (chosen === 'CAFE_LOTTO_777') {
     const prize = Math.random() < 0.25 ? 4777 : 2222;
     return pack(
@@ -1401,7 +1414,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 19. 🛡️ เคลมประกันภัยคาเฟ่
+  // 🛡️ เคลมประกันภัยคาเฟ่
   if (chosen === 'DEBT_INSURANCE') {
     const clearAmt = startBal < 0 ? Math.abs(startBal) : 0;
     const netDelta = clearAmt + 777;
@@ -1418,7 +1431,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 20. 🏹 กองทุนโรบินฮู้ด
+  // 🏹 กองทุนโรบินฮู้ด (ออกเฉพาะตอนสุ่มโดน ROBIN_HOOD จริง)
   const aidAmt = randInt(5, 11) * 100;
   return pack(
     'MIRACLE', '🏹 ปาฏิหาริย์กองทุนโรบินฮู้ด',
@@ -1432,19 +1445,20 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
 };
 
 // ==========================================
-// 🏥 5. เครื่องยนต์ค่าใช้จ่ายชีวิตประจำวัน & พลิกวิกฤต (20% • เสีย 80% / ได้ 20%)
+// 🏥 5. เครื่องยนต์ค่าใช้จ่ายชีวิตประจำวัน & พลิกวิกฤต (รองรับ Soft Cooldown)
 // ==========================================
-const generateDailyExpenseEvent = (startBal, startBank) => {
-  const isBoon = Math.random() < 0.20;
+const generateDailyExpenseEvent = (startBal, startBank, spinMeta = {}) => {
+  const boonChance = Number(spinMeta?.recentBadStreak || 0) >= 2 ? 0.42 : 0.22;
+  const isBoon = Math.random() < boonChance;
   const list = isBoon ? DAILY_BOON_TUPLE : DAILY_EXPENSE_TUPLE;
   const idx = Math.floor(Math.random() * list.length);
   return compileCatalogTuple(list[idx], startBal, startBank, isBoon, (isBoon ? 'BN_' : 'EX_') + String(idx + 1).padStart(2, '0'));
 };
 
 // ==========================================
-// 🎰 6. เครื่องยนต์หลัก: สุ่มผลสล็อต 3 ช่อง (เรทสายโหดระดับตึง ~58% เสีย)
+// 🎰 6. เครื่องยนต์หลัก: สุ่มผลสล็อต 3 ช่อง (ครบ 200 เหตุการณ์ + Soft Cooldown)
 // ==========================================
-const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = [], worldState = null) => {
+const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = [], worldState = null, spinMeta = {}) => {
   const state = worldState || {
     landmarks: DEFAULT_LANDMARKS_META.map((m) => ({ ...m, ownerId: null, ownerName: '', tier: 0, curtainClosed: false })),
     lostWallets: [],
@@ -1459,25 +1473,63 @@ const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = 
   const roll = Math.random() * 100;
   let result = null;
 
-  // สัดส่วนสายโหดระดับตึง:
-  // 0–22  (22%) : 🏰 แลนด์มาร์กริมหน้าต่าง 5 โซน
-  // 22–40 (18%) : 🤝 พบปะเพื่อน & ยืมเงินฉบับสายโหด (32% ได้ / 68% เสียหนัก)
-  // 40–57 (17%) : 🌟 ปาฏิหาริย์ มัลติเพลเยอร์ กับดักความโลภ & ตรรกะวิบัติ
-  // 57–77 (20%) : 🏥 ค่าใช้จ่ายประจำวัน (80% เสีย / 20% พลิกวิกฤต)
-  // 77–87 (10%) : 🏦 เจาะตู้เซฟธนาคาร / 🪓 ขวานผ่า / 🥷 โจรย่องเบา
-  // 87–91 ( 4%) : 🤑 แจ็กพอตมาตรฐาน
-  // 91–96 ( 5%) : 🎉 ดวงดีมาตรฐาน
-  // 96–100( 4%) : 💨 ดวงเกลือ / คูณศูนย์
-  if (roll < 22) result = generateWindowLandmarkEvent(startBal, startBank, activePlayerId, roster, state);
-  else if (roll < 40) result = generateBrutalSocialLoanEvent(startBal, startBank, activePlayerId, roster, state);
-  else if (roll < 57) result = generateMiracleChaosEvent(startBal, startBank, activePlayerId, roster, state);
-  else if (roll < 77) result = generateDailyExpenseEvent(startBal, startBank);
-  else if (roll < 87) result = generateBankRaidAndHeistEvent(startBal, startBank, activePlayerId, roster);
-  else {
+  const brutalCtx = {
+    pack,
+    formatFriendTitle,
+    computeRiskRefBase,
+    calculateCafeAverageWealth,
+    mutDelta,
+    mutBankDelta,
+    mutSetWallet,
+    LANDMARK_TIER_RATES
+  };
+
+  // สัดส่วน 200 เหตุการณ์:
+  //  0–18  (18%)  : 🔥 ดุดันสายโหด 30 แบบใหม่ (BR_13 – BR_42)
+  // 18–37  (19%)  : 🏰 แลนด์มาร์กริมหน้าต่าง 5 โซน (+ BR_01)
+  // 37–51  (14%)  : 🤝 พบปะเพื่อน & ยืมเงินฉบับสายโหด (BR_02 – BR_06)
+  // 51–66  (15%)  : 🌟 ปาฏิหาริย์ มัลติเพลเยอร์ กับดักความโลภ & ตรรกะวิบัติ (+ BR_12)
+  // 66–82  (16%)  : 🏥 ค่าใช้จ่ายประจำวัน & พลิกวิกฤต (EX + BN)
+  // 82–90  ( 8%)  : 🏦 เจาะตู้เซฟ / ขวานผ่า / โจรย่องเบา (BR_07 – BR_11 • พักถ้าติด Bad Streak >= 3)
+  // 90–93.5(3.5%) : 🤑 แจ็กพอตมาตรฐาน
+  // 93.5–97.5(4%) : 🎉 ดวงดีมาตรฐาน
+  // 97.5–100(2.5%): 💨 ดวงเกลือ / คูณศูนย์
+  if (roll < 18) {
+    result = generateBrutalChaosEvent({
+      startBal,
+      startBank,
+      activePlayerId,
+      roster,
+      worldState: state,
+      spinMeta,
+      ctx: brutalCtx
+    });
+  } else if (roll < 37) {
+    result = generateWindowLandmarkEvent(startBal, startBank, activePlayerId, roster, state);
+  } else if (roll < 51) {
+    result = generateBrutalSocialLoanEvent(startBal, startBank, activePlayerId, roster, state);
+  } else if (roll < 66) {
+    result = generateMiracleChaosEvent(startBal, startBank, activePlayerId, roster, state);
+  } else if (roll < 82) {
+    result = generateDailyExpenseEvent(startBal, startBank, spinMeta);
+  } else if (roll < 90) {
+    if (Number(spinMeta?.recentBadStreak || 0) >= 3) {
+      result = generateBrutalChaosEvent({
+        startBal,
+        startBank,
+        activePlayerId,
+        roster,
+        worldState: state,
+        spinMeta,
+        ctx: brutalCtx
+      });
+    } else {
+      result = generateBankRaidAndHeistEvent(startBal, startBank, activePlayerId, roster);
+    }
+  } else {
     const gainBase = startBal > 0 ? startBal : BASE_ECONOMIC_UNIT;
 
-    // หมวด JACKPOT (4%)
-    if (roll < 91) {
+    if (roll < 93.5) {
       if (Math.random() < 0.6) {
         const s1 = randInt(6, 13) * 10;
         const s2 = randInt(6, 14) * 10;
@@ -1503,9 +1555,7 @@ const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = 
           [['🪙', `+${s1}`, 'เหรียญนำโชค', 'win'], ['👑', `+${s2}`, 'ถุงทองบาริสต้า', 'win'], ['📈', `+${pct}%`, `ปันผลกระเป๋า +${pct}%`, 'mult']]
         );
       }
-    }
-    // หมวด WIN (5%)
-    else if (roll < 96) {
+    } else if (roll < 97.5) {
       const s1 = randInt(4, 11) * 10;
       const s2 = randInt(4, 10) * 10;
       if (Math.random() < 0.55) {
@@ -1527,9 +1577,7 @@ const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = 
           [['🪙', `+${s1}`, 'เหรียญทอง', 'win'], ['🪙', `+${s2}`, 'เหรียญทอง', 'win'], ['🍰', `+${s3}`, 'ทิปจากอเลสเทีย', 'win']]
         );
       }
-    }
-    // หมวด ZERO (4%)
-    else {
+    } else {
       if (Math.random() < 0.50) {
         const f1 = randInt(8, 20) * 10;
         const f2 = randInt(5, 15) * 10;
@@ -1549,7 +1597,7 @@ const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = 
     }
   }
 
-  // 🔥 กลไกลดเงินเฟ้อ: สุ่มเข้ากระปุกหมูแค่ 10%–35% และเผาส่วนต่าง 65%–90% ออกจากระบบถาวร
+  // 🔥 กลไกลดเงินเฟ้อ
   if (
     result &&
     result.delta < 0 &&
@@ -1561,7 +1609,7 @@ const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = 
     result.sinkInfo = { tipPct: 0, toTipJar: 0, burned: result.burnedExtra };
   }
 
-  // ☕ แนบเซ็ตเมนูคาเฟ่ 3 ช่อง (เครื่องดื่ม / ท็อปปิ้ง / ขนมทานเล่น)
+  // ☕ แนบเซ็ตเมนูคาเฟ่ 3 ช่อง
   if (result) {
     result.cafeMenu = generateCafeMenuForOutcome(result);
   }
@@ -1570,7 +1618,7 @@ const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = 
 };
 
 // ==========================================
-// 📖 7. สารบัญสมุดสะสมแสตมป์อัตโนมัติ (158 ดวง • 5 หมวด)
+// 📖 7. สารบัญสมุดสะสมแสตมป์อัตโนมัติ (200 ดวง • 6 หมวด)
 // ==========================================
 const parseHeaderIconAndTitle = (rawHeader, fallbackIcon = '🌟', fallbackSub = '') => {
   const str = String(rawHeader || '').trim();
@@ -1619,13 +1667,16 @@ const buildMasterStampCatalog = () => {
     reg('BN_' + String(idx + 1).padStart(2, '0'), 'BOON', parsed.icon, parsed.title, t[6] || '', 'miracle');
   });
 
+  // 🔥 หมวดที่ 6: ดุดันสายโหด (42 ดวง = BR_01 – BR_42 ➔ รวมเป็น 200 ดวง)
+  BRUTAL_STAMPS.forEach(([id, ic, ti, de, to]) => reg(id, 'CHAOS', ic, ti, de, to));
+
   return catalog;
 };
 
 const MASTER_STAMP_CATALOG = buildMasterStampCatalog();
 const getMasterStampCatalog = () => ({
   totalStamps: MASTER_STAMP_CATALOG.length,
-  categories: STAMP_CATEGORIES,
+  categories: ALL_STAMP_CATEGORIES,
   stamps: MASTER_STAMP_CATALOG
 });
 
@@ -1634,7 +1685,7 @@ module.exports = {
   SPKRAN_EMOJI,
   DEFAULT_LANDMARKS_META,
   MASTER_STAMP_CATALOG,
-  STAMP_CATEGORIES,
+  STAMP_CATEGORIES: ALL_STAMP_CATEGORIES,
   getMasterStampCatalog,
   getWindowLandmarksStatus,
   formatFriendTitle,
