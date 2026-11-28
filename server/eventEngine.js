@@ -1,5 +1,5 @@
 // server/eventEngine.js
-// 🎰 เครื่องยนต์สล็อตสายโหด 201 เหตุการณ์ (158 เดิม + 42 หมวดตลาดมืด CHAOS + 1 หมายศาลสั่งฟ้อง • Soft Cooldown • กัน Fall-through)
+// 🎰 เครื่องยนต์สล็อตสายโหด 201 เหตุการณ์ (158 เดิม + 42 หมวดตลาดมืด CHAOS + 1 หมายศาลสั่งฟ้อง • Smart Summons Rate • Soft Cooldown • กัน Fall-through)
 
 const {
   BASE_ECONOMIC_UNIT,
@@ -155,6 +155,45 @@ const recordLostWallet = (worldState, ownerName, amount, lostReason = 'ทำห
     lostAt: Date.now()
   });
   if (worldState.lostWallets.length > 30) worldState.lostWallets.shift();
+};
+
+// ⚖️ อีเวนท์พิเศษ: ส่งหมายศาลสั่งฟ้อง (รับการ์ดสะสมสูงสุด 3 ใบ / เต็มแล้วได้ค่าเบี้ยเลี้ยงทนาย +350)
+const generateCourtSummonsEvent = (activePlayerObj) => {
+  const heldCards = Math.max(0, Number(activePlayerObj?.courtSummonsCount || 0));
+  if (heldCards < 3) {
+    const nextCount = heldCards + 1;
+    return pack(
+      'MIRACLE',
+      '⚖️ ส่งหมายศาลสั่งฟ้องประจำคาเฟ่',
+      `ได้รับการ์ดพิเศษ "หมายศาลสั่งฟ้อง" +1 ใบ! (ถืออยู่ ${nextCount}/3 ใบ)`,
+      `อเลสเทียยื่นซองตราครั่งสีทองให้คุณ! คุณได้รับการ์ด "หมายศาลสั่งฟ้อง" เก็บเข้ากระเป๋าเอกสารไว้เรียบร้อยแล้ว อยากฟ้องแย่งเงินกับใครที่ออนไลน์อยู่ (หรือท้าดวลบอสน้องคอร์นจ๊อบ) แตะปุ่มการ์ดด้านบนได้เลยค่ะ`,
+      0,
+      `รับการ์ดหมายศาล +1 ใบ (สะสม ${heldCards} ➔ ${nextCount}/3 ใบ • คลิกใช้เพื่อเปิดศาลดวลสดได้ทันที!) = ยอดได้รับสุทธิ 0 เหรียญทอง`,
+      [
+        ['📜', 'ตราครั่งทองคำ', 'เอกสารด่วนจากศาลคาเฟ่', 'win'],
+        ['⚖️', 'หมายศาลสั่งฟ้อง!', 'ท้าดวลแย่งเงินสดๆ', 'miracle'],
+        ['🎴', `การ์ด ${nextCount}/3 ใบ`, 'คลิกใช้ได้ทุกเมื่อ!', 'miracle']
+      ],
+      undefined,
+      { stampId: 'MC_COURT_SUMMONS', grantCourtSummons: 1 }
+    );
+  }
+
+  return pack(
+    'MIRACLE',
+    '⚖️ ส่งหมายศาลสั่งฟ้องประจำคาเฟ่',
+    'กระเป๋าหมายศาลเต็ม 3/3 ใบแล้ว! รับค่าเบี้ยเลี้ยงทนาย +350 เหรียญแทน!',
+    'คุณถือการ์ดหมายศาลเต็มโควตา 3 ใบแล้วค่ะ! เสมียนศาลเลยจ่ายเป็นเงินค่าเบี้ยเลี้ยงทนาย +350 เหรียญเข้ากระเป๋าแทน รีบเอาการ์ดที่มีไปยื่นฟ้องเพื่อนกันนะคะ',
+    350,
+    'ถือการ์ดหมายศาลเต็ม 3/3 ใบแล้ว ➔ แปลงเป็นค่าเบี้ยเลี้ยงทนาย +350 เหรียญ = ยอดได้รับสุทธิ +350 เหรียญทอง',
+    [
+      ['📜', 'หมายศาลเต็ม 3/3', 'กระเป๋าเอกสารล้นแล้ว!', 'win'],
+      ['⚖️', 'แปลงเป็นเงินสด', 'ค่าเบี้ยเลี้ยงทนาย', 'miracle'],
+      ['💰', '+350', 'รีบใช้การ์ดที่มีนะ!', 'miracle']
+    ],
+    undefined,
+    { stampId: 'MC_COURT_SUMMONS' }
+  );
 };
 
 // ⚙️ คอมไพเลอร์ตาราง Tuple
@@ -803,7 +842,6 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
   const rawPool = [
     'GREED_TRAP', 'GREED_TRAP',
     'ALESTIA_SEIZURE', 'ALESTIA_SEIZURE',
-    'COURT_SUMMONS', 'COURT_SUMMONS',
     'LOST_AND_FOUND_WALLET', 'LOST_AND_FOUND_WALLET', 'LOST_AND_FOUND_WALLET',
     ...(hasOthers ? ['RANDOM_WALLET_SWAP', 'RANDOM_WALLET_SWAP', 'COMMUNITY_TAX_MAGNET', 'COMMUNITY_TAX_MAGNET', 'DEBT_TIME_BOMB', 'SOUL_BOND_TWINS', 'SPREAD_THE_LOVE_DEBT', 'COMMUNISM_EQUALIZER', 'MIRROR_COPY_CAT'] : []),
     ...(hasRichSultan ? ['STEAL_SULTAN', 'STEAL_SULTAN'] : []),
@@ -1437,44 +1475,6 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // ⚖️ ส่งหมายศาลสั่งฟ้อง (รับการ์ดพิเศษเก็บไว้ฟ้องดวลในชั้นศาล สูงสุด 3 ใบ)
-  if (chosen === 'COURT_SUMMONS') {
-    const heldCards = Math.max(0, Number(activePlayerObj?.courtSummonsCount || 0));
-    if (heldCards < 3) {
-      const nextCount = heldCards + 1;
-      return pack(
-        'MIRACLE',
-        '⚖️ ส่งหมายศาลสั่งฟ้องประจำคาเฟ่',
-        `ได้รับการ์ดพิเศษ "หมายศาลสั่งฟ้อง" +1 ใบ! (ถืออยู่ ${nextCount}/3 ใบ)`,
-        `อเลสเทียยื่นซองตราครั่งสีทองให้คุณ! คุณได้รับการ์ด "หมายศาลสั่งฟ้อง" เก็บเข้ากระเป๋าเอกสารไว้เรียบร้อยแล้ว อยากฟ้องแย่งเงินกับใครที่ออนไลน์อยู่ (หรือท้าดวลบอสน้องคอร์นจ๊อบ) แตะปุ่มการ์ดด้านบนได้เลยค่ะ`,
-        0,
-        `รับการ์ดหมายศาล +1 ใบ (สะสม ${heldCards} ➔ ${nextCount}/3 ใบ • คลิกใช้เพื่อเปิดศาลดวลสดได้ทันที!) = ยอดได้รับสุทธิ 0 เหรียญทอง`,
-        [
-          ['📜', 'ตราครั่งทองคำ', 'เอกสารด่วนจากศาลคาเฟ่', 'win'],
-          ['⚖️', 'หมายศาลสั่งฟ้อง!', 'ท้าดวลแย่งเงินสดๆ', 'miracle'],
-          ['🎴', `การ์ด ${nextCount}/3 ใบ`, 'คลิกใช้ได้ทุกเมื่อ!', 'miracle']
-        ],
-        undefined,
-        { stampId: 'MC_COURT_SUMMONS', grantCourtSummons: 1 }
-      );
-    }
-    return pack(
-      'MIRACLE',
-      '⚖️ ส่งหมายศาลสั่งฟ้องประจำคาเฟ่',
-      'กระเป๋าหมายศาลเต็ม 3/3 ใบแล้ว! รับค่าเบี้ยเลี้ยงทนาย +350 เหรียญแทน!',
-      'คุณถือการ์ดหมายศาลเต็มโควตา 3 ใบแล้วค่ะ! เสมียนศาลเลยจ่ายเป็นเงินค่าเบี้ยเลี้ยงทนาย +350 เหรียญเข้ากระเป๋าแทน รีบเอาการ์ดที่มีไปยื่นฟ้องเพื่อนกันนะคะ',
-      350,
-      'ถือการ์ดหมายศาลเต็ม 3/3 ใบแล้ว ➔ แปลงเป็นค่าเบี้ยเลี้ยงทนาย +350 เหรียญ = ยอดได้รับสุทธิ +350 เหรียญทอง',
-      [
-        ['📜', 'หมายศาลเต็ม 3/3', 'กระเป๋าเอกสารล้นแล้ว!', 'win'],
-        ['⚖️', 'แปลงเป็นเงินสด', 'ค่าเบี้ยเลี้ยงทนาย', 'miracle'],
-        ['💰', '+350', 'รีบใช้การ์ดที่มีนะ!', 'miracle']
-      ],
-      undefined,
-      { stampId: 'MC_COURT_SUMMONS' }
-    );
-  }
-
   // 🎰 สล็อตเรียงตอง 777
   if (chosen === 'CAFE_LOTTO_777') {
     const prize = Math.random() < 0.25 ? 4777 : 2222;
@@ -1531,7 +1531,7 @@ const generateDailyExpenseEvent = (startBal, startBank, spinMeta = {}) => {
 };
 
 // ==========================================
-// 🎰 6. เครื่องยนต์หลัก: สุ่มผลสล็อต 3 ช่อง (ครบ 201 เหตุการณ์ + Soft Cooldown)
+// 🎰 6. เครื่องยนต์หลัก: สุ่มผลสล็อต 3 ช่อง (ครบ 201 เหตุการณ์ + Smart Summons Rate + Soft Cooldown)
 // ==========================================
 const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = [], worldState = null, spinMeta = {}) => {
   const state = worldState || {
@@ -1559,17 +1559,31 @@ const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = 
     LANDMARK_TIER_RATES
   };
 
-  // สัดส่วน 201 เหตุการณ์:
+  // ⚖️ แยกเช็กเรตการ์ดหมายศาลสั่งฟ้องแบบฉลาด (0 ใบ = 8% • 1–2 ใบ = 4% • เต็ม 3 ใบ = 1% • บอท = 0%)
+  const isBotPlayer =
+    activePlayerObj?.accountType === 'bot' || String(activePlayerId || '').startsWith('bot_');
+  const heldSummons = Math.max(0, Number(activePlayerObj?.courtSummonsCount || 0));
+  const summonsChance = isBotPlayer
+    ? 0
+    : heldSummons === 0
+      ? 0.08
+      : heldSummons < 3
+        ? 0.04
+        : 0.01;
+
+  // สัดส่วนหมวดหลักเมื่อไม่เข้าเงื่อนไขการ์ดหมายศาล:
   //  0–18  (18%)  : 🔥 ตลาดมืดสายโหด 30 แบบใหม่ (BR_13 – BR_42)
   // 18–37  (19%)  : 🏰 แลนด์มาร์กริมหน้าต่าง 5 โซน (+ BR_01)
   // 37–51  (14%)  : 🤝 พบปะเพื่อน & ยืมเงินฉบับสายโหด (BR_02 – BR_06)
-  // 51–66  (15%)  : 🌟 ปาฏิหาริย์ มัลติเพลเยอร์ กับดักความโลภ หมายศาล & ตรรกะวิบัติ (+ BR_12)
+  // 51–66  (15%)  : 🌟 ปาฏิหาริย์ มัลติเพลเยอร์ กับดักความโลภ & ตรรกะวิบัติ (+ BR_12)
   // 66–82  (16%)  : 🏥 ค่าใช้จ่ายประจำวัน & พลิกวิกฤต (EX + BN)
   // 82–90  ( 8%)  : 🏦 เจาะตู้เซฟ / ขวานผ่า / โจรย่องเบา (BR_07 – BR_11 • พักถ้าติด Bad Streak >= 3)
   // 90–93.5(3.5%) : 🤑 แจ็กพอตมาตรฐาน
   // 93.5–97.5(4%) : 🎉 ดวงดีมาตรฐาน
   // 97.5–100(2.5%): 💨 ดวงเกลือ / คูณศูนย์
-  if (roll < 18) {
+  if (Math.random() < summonsChance) {
+    result = generateCourtSummonsEvent(activePlayerObj);
+  } else if (roll < 18) {
     result = generateBrutalChaosEvent({
       startBal,
       startBank,
