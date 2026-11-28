@@ -1,7 +1,6 @@
-/* ================= Horizon Casino: Alestia Faint Watermark Inside Last Slot Card ================= */
+/* ================= Horizon Casino: Alestia Watermark Inside Last Slot Card (3D-Safe) ================= */
 
-.flip-face-back[data-tone] .alestia-slot-bg {
-  --alestia-slot-opacity: 0.3;
+.flip-face-back .alestia-slot-bg {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -13,46 +12,47 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  mix-blend-mode: multiply;
+  opacity: 0.44;
+  transition: opacity 0.25s ease;
 }
 
-.flip-face-back[data-tone] .alestia-slot-bg.state-happy {
-  --alestia-slot-opacity: 0.34;
+.flip-face-back .alestia-slot-bg.state-happy {
+  opacity: 0.48;
 }
 
-.flip-face-back[data-tone] .alestia-slot-bg.state-sad {
-  --alestia-slot-opacity: 0.25;
+.flip-face-back .alestia-slot-bg.state-sad {
+  opacity: 0.36;
 }
 
-.flip-face-back[data-tone] .alestia-slot-bg.state-special {
-  --alestia-slot-opacity: 0.31;
+.flip-face-back .alestia-slot-bg.state-special {
+  opacity: 0.45;
 }
 
 .alestia-slot-img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  object-position: center bottom;
-  opacity: var(--alestia-slot-opacity);
-  filter: brightness(1.06) contrast(1.03) saturate(0.88);
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+  /* ไล่จางขอบเป็นวงรีให้เนียนกลืนไปกับสีพาสเทลของการ์ดโดยไม่พึ่ง mix-blend-mode ที่ชนกับ 3D */
   -webkit-mask-image: radial-gradient(
-    ellipse 74% 76% at 50% 54%,
-    #000000 46%,
-    rgba(0, 0, 0, 0.72) 70%,
-    rgba(0, 0, 0, 0.16) 88%,
+    ellipse 76% 78% at 50% 48%,
+    #000000 42%,
+    rgba(0, 0, 0, 0.7) 68%,
+    rgba(0, 0, 0, 0.14) 88%,
     transparent 100%
   );
   mask-image: radial-gradient(
-    ellipse 74% 76% at 50% 54%,
-    #000000 46%,
-    rgba(0, 0, 0, 0.72) 70%,
-    rgba(0, 0, 0, 0.16) 88%,
+    ellipse 76% 78% at 50% 48%,
+    #000000 42%,
+    rgba(0, 0, 0, 0.7) 68%,
+    rgba(0, 0, 0, 0.14) 88%,
     transparent 100%
   );
 }
 
-/* ยกข้อความและอิโมจิบนการ์ดช่องสุดท้ายให้อยู่ชั้นบนสุดและอ่านชัดเสมอ */
-.flip-face-back[data-tone].has-alestia .reel-card {
+/* ยกข้อความและไอคอนสล็อตให้อยู่เหนือภาพอเลสเทียเสมอ */
+.flip-face-back.has-alestia .reel-card {
   position: relative;
   z-index: 3;
 }
@@ -60,16 +60,16 @@
 .flip-face-back.has-alestia .reel-label,
 .flip-face-back.has-alestia .reel-sub {
   text-shadow:
-    0 1px 4px rgba(255, 255, 255, 0.92),
-    0 0 8px rgba(255, 255, 255, 0.72);
+    0 1px 4px rgba(255, 255, 255, 0.96),
+    0 0 8px rgba(255, 255, 255, 0.85);
 }
 
 @media (max-width: 680px) {
-  .flip-face-back[data-tone] .alestia-slot-bg {
-    --alestia-slot-opacity: 0.26;
+  .flip-face-back .alestia-slot-bg {
+    opacity: 0.38;
   }
 
-  .flip-face-back[data-tone] .alestia-slot-bg.state-happy {
-    --alestia-slot-opacity: 0.3;
+  .flip-face-back .alestia-slot-bg.state-happy {
+    opacity: 0.42;
   }
 }
