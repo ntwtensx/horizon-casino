@@ -39,6 +39,7 @@ const userSchema = new mongoose.Schema(
     scratchCount: { type: Number, default: 0 },
     lastScratchAt: { type: Date, default: null },
     collectedStamps: { type: [String], default: [] },
+    courtSummonsCount: { type: Number, default: 0, min: 0, max: 3 },
     transactions: { type: [transactionSubSchema], default: [] }
   },
   { timestamps: true, collection: 'users' }

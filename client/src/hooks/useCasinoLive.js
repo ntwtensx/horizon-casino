@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 
-function resolveStreamUrl() {
+function resolveStreamUrl(userId = '') {
   const base = String(
     import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || ''
   ).replace(/\/+$/, '');
-  return `${base}/api/casino/stream`;
+  const cleanId = String(userId || '').trim();
+  return cleanId
+    ? `${base}/api/casino/stream?userId=${encodeURIComponent(cleanId)}`
+    : `${base}/api/casino/stream`;
 }
 
-export function useCasinoLive({ onEvent, onReconnect }) {
+export function useCasinoLive({ userId = '', onEvent, onReconnect }) {
   const [liveStatus, setLiveStatus] = useState('connecting'); // connecting | live | reconnecting
   const [onlineCount, setOnlineCount] = useState(1);
+  const [onlineUserIds, setOnlineUserIds] = useState([]);
 
   const onEventRef = useRef(onEvent);
   const onReconnectRef = useRef(onReconnect);
@@ -29,7 +33,11 @@ export function useCasinoLive({ onEvent, onReconnect }) {
       return undefined;
     }
 
-    const url = resolveStreamUrl();
+    hasConnectedOnceRef.current = false;
+    needsResyncRef.current = false;
+    setLiveStatus('connecting');
+
+    const url = resolveStreamUrl(userId);
     const es = new window.EventSource(url);
 
     es.onopen = () => {
@@ -48,6 +56,9 @@ export function useCasinoLive({ onEvent, onReconnect }) {
         if (typeof payload.onlineCount === 'number') {
           setOnlineCount(Math.max(1, payload.onlineCount));
         }
+        if (Array.isArray(payload.onlineUserIds)) {
+          setOnlineUserIds(payload.onlineUserIds);
+        }
         if (payload.type === 'CONNECTED') {
           setLiveStatus('live');
         }
@@ -62,9 +73,12 @@ export function useCasinoLive({ onEvent, onReconnect }) {
       needsResyncRef.current = true;
     };
 
-    // เมื่อสลับแท็บกลับมาบนมือถือ หากสายเคยหลุดให้ซิงก์ข้อมูลล่าสุด
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible' && es.readyState === window.EventSource.OPEN && needsResyncRef.current) {
+      if (
+        document.visibilityState === 'visible' &&
+        es.readyState === window.EventSource.OPEN &&
+        needsResyncRef.current
+      ) {
         needsResyncRef.current = false;
         onReconnectRef.current?.();
       }
@@ -75,7 +89,7 @@ export function useCasinoLive({ onEvent, onReconnect }) {
       document.removeEventListener('visibilitychange', handleVisibility);
       es.close();
     };
-  }, []);
+  }, [userId]);
 
-  return { liveStatus, onlineCount };
+  return { liveStatus, onlineCount, onlineUserIds };
 }

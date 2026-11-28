@@ -20,12 +20,13 @@ const {
   calculateWithdraw
 } = require('./utils/economy');
 const liveHub = require('./utils/liveHub');
+const courtEngine = require('./utils/courtEngine');
 
 const router = express.Router();
 
 const DEFAULT_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png';
 
-// 🤖 ข้อมูลประจำตัวของ "น้องคอร์นจ๊อบ" (บอทปลุกเว็บ & ผู้เล่นอัตโนมัติ)
+// 🤖 ข้อมูลประจำตัวของ "น้องคอร์นจ๊อบ" (บอทปลุกเว็บ & บอสประจำชั้นศาล)
 const CRON_BOT_ID = 'bot_cronjob';
 const CRON_BOT_PROFILE = {
   discordId: CRON_BOT_ID,
@@ -42,7 +43,7 @@ const spinCooldownMap = new Map();
 const pinVerifyAttemptMap = new Map();
 const registerRateMap = new Map();
 
-// 🔒 คิวล็อกลำดับการปั่นสล็อต (กัน Race Condition เวลาคนปั่นพร้อมกันหรือชน /cron-wake)
+// 🔒 คิวล็อกลำดับการเขียนยอดเงิน (ใช้ร่วมกันทั้งสล็อต, /cron-wake และคำพิพากษาศาล เพื่อกัน Race Condition)
 let spinQueueTail = Promise.resolve();
 function runWithSpinLock(taskFn) {
   const next = spinQueueTail.then(taskFn, taskFn);
@@ -76,6 +77,9 @@ function isPinAuthorized(userDoc, rawPin) {
   if (!userDoc?.casinoPin || !/^\d{4}$/.test(String(userDoc.casinoPin).trim())) return true;
   return String(rawPin || '').trim() === String(userDoc.casinoPin).trim();
 }
+
+const clampSummons = (val) =>
+  Math.max(0, Math.min(courtEngine.MAX_SUMMONS_CARDS, Math.floor(Number(val || 0))));
 
 // 🧮 อ่านประวัติสั้นๆ ของผู้เล่นเพื่อส่งให้ Soft Cooldown และอีเวนท์ย้อนเวลา (BR_39)
 function extractSpinMeta(existingDoc) {
@@ -134,6 +138,7 @@ async function ensureCronBotUser() {
       bankBalance: 0,
       casinoPin: '',
       scratchCount: 0,
+      courtSummonsCount: 0,
       collectedStamps: [],
       transactions: [
         buildTransaction({
@@ -245,6 +250,7 @@ function formatPlayerDoc(u) {
     walletBalance: typeof u.walletBalance === 'number' ? u.walletBalance : 0,
     bankBalance: clampBank(u.bankBalance || 0),
     scratchCount: Number(u.scratchCount || 0),
+    courtSummonsCount: accountType === 'bot' ? 0 : clampSummons(u.courtSummonsCount),
     lastScratchAt: toIsoOrNull(u.lastScratchAt),
     hasPin: accountType === 'bot' ? true : hasSavedPin,
     collectedStamps: cleanStamps
@@ -264,14 +270,185 @@ const appendEq = (outcome, suffix) => {
 };
 
 // ==========================================
-// 📡 เส้นทางไลฟ์เรียลไทม์ SSE (GET /api/casino/stream)
+// ⚖️ ผูกตัวปิดบัญชีโอนเงินจริงเมื่อศาลพิพากษาเสร็จสิ้น
 // ==========================================
-router.get('/stream', (req, res) => {
-  liveHub.addClient(req, res);
+courtEngine.setSettlementHandler(async (match, verdict) => {
+  return runWithSpinLock(async () => {
+    const plaintiffLabel = match.plaintiff.nickname || match.plaintiff.displayName;
+    const defendantLabel = match.defendant.nickname || match.defendant.displayName;
+
+    // เสมอ / โจทก์ไม่กดพร้อม (ยกฟ้อง ไม่มีการโอนเงิน)
+    if (verdict.winnerRole === 'DRAW' || !verdict.winnerId || !verdict.loserId || verdict.amount <= 0) {
+      liveHub.broadcast('COURT_SETTLED', {
+        matchId: match.matchId,
+        winnerRole: 'DRAW',
+        reasonCode: verdict.reasonCode,
+        amount: 0,
+        totalClicks: verdict.totalClicks,
+        multiplier: verdict.multiplier,
+        plaintiff: {
+          userId: match.plaintiff.userId,
+          displayName: plaintiffLabel,
+          avatar: match.plaintiff.avatar
+        },
+        defendant: {
+          userId: match.defendant.userId,
+          displayName: defendantLabel,
+          avatar: match.defendant.avatar,
+          isBot: Boolean(match.defendant.isBot)
+        },
+        updates: []
+      });
+      return { updates: [] };
+    }
+
+    const [winnerDoc, loserDoc] = await Promise.all([
+      User.findOne({ discordId: verdict.winnerId }).lean(),
+      User.findOne({ discordId: verdict.loserId }).lean()
+    ]);
+
+    if (!winnerDoc || !loserDoc) {
+      return { updates: [] };
+    }
+
+    const amount = Math.max(0, Math.round(verdict.amount));
+    const winnerLabel = verdict.winnerName || formatPlayerDoc(winnerDoc).displayName;
+    const loserLabel = verdict.loserName || formatPlayerDoc(loserDoc).displayName;
+
+    // ผู้แพ้โดนหักแบบ Waterfall (กระเป๋า ➔ ธนาคาร ➔ หนี้) • ผู้ชนะรับเงินสดเข้ากระเป๋าเต็มจำนวน
+    const loserCalc = applyBalanceDelta({
+      walletBalance: loserDoc.walletBalance,
+      bankBalance: loserDoc.bankBalance,
+      delta: -amount,
+      walletOnly: false
+    });
+    const winnerCalc = applyBalanceDelta({
+      walletBalance: winnerDoc.walletBalance,
+      bankBalance: winnerDoc.bankBalance,
+      delta: amount,
+      walletOnly: true
+    });
+
+    const isAfkFine = verdict.reasonCode === 'DEFENDANT_AFK';
+    const winnerTxTitle = isAfkFine
+      ? `⚖️ ชนะคดีชั้นศาล (${loserLabel} ขาดนัดไม่กดพร้อม)`
+      : `⚖️ ชนะคดีชั้นศาลกับ ${loserLabel} (×${verdict.multiplier} • ${verdict.totalClicks} คลิก)`;
+    const loserTxTitle = isAfkFine
+      ? `⚖️ โดนปรับขาดนัดพิจารณาคดีให้ ${winnerLabel}`
+      : `⚖️ แพ้คดีชั้นศาลให้ ${winnerLabel} (×${verdict.multiplier} • ${verdict.totalClicks} คลิก)`;
+
+    const winnerTx = buildTransaction({
+      type: 'FRIEND_IN',
+      title: winnerTxTitle,
+      walletDelta: winnerCalc.walletDelta,
+      bankDelta: winnerCalc.bankDelta,
+      walletAfter: winnerCalc.newWallet,
+      bankAfter: winnerCalc.newBank
+    });
+
+    const loserTx = buildTransaction({
+      type: 'FRIEND_OUT',
+      title: loserTxTitle,
+      walletDelta: loserCalc.walletDelta,
+      bankDelta: loserCalc.bankDelta,
+      walletAfter: loserCalc.newWallet,
+      bankAfter: loserCalc.newBank
+    });
+
+    await User.bulkWrite(
+      [
+        {
+          updateOne: {
+            filter: { discordId: verdict.winnerId },
+            update: {
+              $set: { walletBalance: winnerCalc.newWallet, bankBalance: winnerCalc.newBank },
+              $push: { transactions: { $each: [winnerTx], $slice: -MAX_STATEMENT_ITEMS } }
+            }
+          }
+        },
+        {
+          updateOne: {
+            filter: { discordId: verdict.loserId },
+            update: {
+              $set: { walletBalance: loserCalc.newWallet, bankBalance: loserCalc.newBank },
+              $push: { transactions: { $each: [loserTx], $slice: -MAX_STATEMENT_ITEMS } }
+            }
+          }
+        }
+      ],
+      { ordered: false }
+    );
+
+    const winnerUpdate = {
+      userId: verdict.winnerId,
+      role: verdict.winnerRole,
+      walletBalance: winnerCalc.newWallet,
+      bankBalance: winnerCalc.newBank,
+      walletDelta: winnerCalc.walletDelta,
+      bankDelta: winnerCalc.bankDelta,
+      reason: winnerTxTitle
+    };
+    const loserUpdate = {
+      userId: verdict.loserId,
+      role: verdict.winnerRole === 'PLAINTIFF' ? 'DEFENDANT' : 'PLAINTIFF',
+      walletBalance: loserCalc.newWallet,
+      bankBalance: loserCalc.newBank,
+      walletDelta: loserCalc.walletDelta,
+      bankDelta: loserCalc.bankDelta,
+      reason: loserTxTitle
+    };
+
+    // 📡 ประกาศคำพิพากษาสดให้ทุกคนในร้าน + อัปเดต Leaderboard ทันที
+    liveHub.broadcast('COURT_SETTLED', {
+      matchId: match.matchId,
+      winnerRole: verdict.winnerRole,
+      winnerId: verdict.winnerId,
+      winnerName: winnerLabel,
+      loserId: verdict.loserId,
+      loserName: loserLabel,
+      reasonCode: verdict.reasonCode,
+      amount,
+      totalClicks: verdict.totalClicks,
+      multiplier: verdict.multiplier,
+      plaintiff: {
+        userId: match.plaintiff.userId,
+        displayName: plaintiffLabel,
+        avatar: match.plaintiff.avatar
+      },
+      defendant: {
+        userId: match.defendant.userId,
+        displayName: defendantLabel,
+        avatar: match.defendant.avatar,
+        isBot: Boolean(match.defendant.isBot)
+      },
+      updates: [winnerUpdate, loserUpdate]
+    });
+
+    return {
+      winner: winnerUpdate,
+      loser: loserUpdate,
+      updates: [winnerUpdate, loserUpdate]
+    };
+  });
 });
 
 // ==========================================
-// ⚙️ แกนกลางปั่นสล็อต (รันภายใต้ Spin Lock + กระจายสัญญาณสด SSE ทันที)
+// 📡 เส้นทางไลฟ์เรียลไทม์ SSE + Presence (GET /api/casino/stream?userId=...)
+// ==========================================
+router.get('/stream', (req, res) => {
+  const userId = String(req.query.userId || '').trim();
+  liveHub.addClient(req, res, userId, (client) => {
+    if (userId) {
+      const existingMatch = courtEngine.getActiveMatchForUser(userId);
+      if (existingMatch) {
+        liveHub.sendToClient(client, 'COURT_STATE', { match: existingMatch });
+      }
+    }
+  });
+});
+
+// ==========================================
+// ⚙️ แกนกลางปั่นสล็อต (รันภายใต้ Spin Lock + การ์ดหมายศาล + SSE ทันที)
 // ==========================================
 async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
   return runWithSpinLock(async () => {
@@ -285,6 +462,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
     const currentPlayer = roster.find((p) => p.userId === userId) || formatPlayerDoc(sourceDoc);
     const currentWallet = Number(currentPlayer?.walletBalance ?? sourceDoc.walletBalance ?? 0);
     const currentBank = clampBank(currentPlayer?.bankBalance ?? sourceDoc.bankBalance ?? 0);
+    const currentSummons = isBot ? 0 : clampSummons(currentPlayer?.courtSummonsCount ?? sourceDoc.courtSummonsCount);
     const spinMeta = extractSpinMeta(sourceDoc);
 
     // 🎟️ 1. หักค่าตั๋วโยกสล็อตแบบขั้นบันได
@@ -300,11 +478,17 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
         : { newWallet: currentWallet, newBank: currentBank, usedBank: 0 };
 
     const adjustedRoster = roster.map((p) =>
-      p.userId === userId ? { ...p, walletBalance: feeCalc.newWallet, bankBalance: feeCalc.newBank } : p
+      p.userId === userId
+        ? { ...p, walletBalance: feeCalc.newWallet, bankBalance: feeCalc.newBank, courtSummonsCount: currentSummons }
+        : p
     );
 
     // 🎰 2. สุ่มผลสล็อต 3 ช่อง
     const outcome = calculateSlotOutcome(feeCalc.newWallet, userId, adjustedRoster, worldState, spinMeta);
+
+    // ⚖️ คำนวณการ์ดหมายศาลที่ได้รับเพิ่ม (สูงสุด 3 ใบ • บอทไม่สะสมการ์ด)
+    const grantedSummons = !isBot ? Math.max(0, Math.floor(Number(outcome.grantCourtSummons || 0))) : 0;
+    const finalSummons = !isBot ? clampSummons(currentSummons + grantedSummons) : 0;
 
     // 💸 3. คำนวณการเปลี่ยนยอด 2 บัญชี
     const balCalc = applyBalanceDelta({
@@ -371,11 +555,12 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       $set: {
         walletBalance: finalWallet,
         bankBalance: finalBank,
-        lastScratchAt: spunAt
+        lastScratchAt: spunAt,
+        ...(grantedSummons > 0 ? { courtSummonsCount: finalSummons } : {})
       },
       $inc: { scratchCount: 1 },
       ...(validStampId ? { $addToSet: { collectedStamps: validStampId } } : {}),
-      ...(netPlayerChange !== 0 || outcome.seizeBank || totalBankDelta !== 0
+      ...(netPlayerChange !== 0 || outcome.seizeBank || totalBankDelta !== 0 || grantedSummons > 0
         ? { $push: { transactions: { $each: [playerTx], $slice: -MAX_STATEMENT_ITEMS } } }
         : {})
     };
@@ -546,6 +731,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
 
     const lastScratchAtIso = toIsoOrNull(updatedUser?.lastScratchAt) || spunAt.toISOString();
     const updatedLandmarks = getWindowLandmarksStatus(worldState.landmarks, roster);
+    const savedSummonsCount = isBot ? 0 : clampSummons(updatedUser?.courtSummonsCount);
 
     // 📡 กระจายสัญญาณสด SSE ให้ผู้เล่นทุกคนที่เปิดเว็บอยู่ทันที
     liveHub.broadcast('SPIN_RESULT', {
@@ -558,6 +744,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
         walletBalance: updatedUser.walletBalance,
         bankBalance: clampBank(updatedUser.bankBalance),
         scratchCount: updatedUser.scratchCount,
+        courtSummonsCount: savedSummonsCount,
         lastScratchAt: lastScratchAtIso,
         collectedStamps: cleanUserStamps
       },
@@ -589,6 +776,8 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       usedBank: totalUsedBank,
       spinFee,
       scratchCount: updatedUser.scratchCount,
+      courtSummonsCount: savedSummonsCount,
+      grantedSummons,
       lastScratchAt: lastScratchAtIso,
       outcome,
       unlockedStampId: validStampId || null,
@@ -683,11 +872,213 @@ router.get('/init', async (req, res) => {
       tipJar: worldState.cursedTipJar,
       depositFeePct: Math.round(DEPOSIT_FEE_RATE * 100),
       stampCatalog: getMasterStampCatalog(),
-      onlineCount: liveHub.getOnlineCount()
+      onlineCount: liveHub.getOnlineCount(),
+      onlineUserIds: liveHub.getOnlineUserIds(),
+      busyCourtUserIds: courtEngine.getBusyUserIds()
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
+});
+
+// ==========================================
+// ⚖️ 1.5 เส้นทางศาลคาเฟ่ (Courtroom Duel APIs)
+// ==========================================
+
+// 📋 ดึงรายชื่อเป้าหมายที่ออนไลน์อยู่จริง + บอสน้องคอร์นจ๊อบ
+router.get('/court/targets', async (req, res) => {
+  setNoCacheHeaders(res);
+  try {
+    const requesterId = String(req.query.userId || '').trim();
+    const [botDoc, roster] = await Promise.all([ensureCronBotUser(), buildPlayersRoster()]);
+
+    const onlineSet = new Set(liveHub.getOnlineUserIds());
+    const onlineHumans = roster
+      .filter((p) => p.accountType !== 'bot' && p.userId !== requesterId && onlineSet.has(p.userId))
+      .map((p) => ({
+        ...p,
+        isBot: false,
+        inMatch: courtEngine.isUserInMatch(p.userId)
+      }));
+
+    const botFormatted = formatPlayerDoc(botDoc);
+    const botTarget = {
+      ...botFormatted,
+      isBot: true,
+      inMatch: courtEngine.isUserInMatch(CRON_BOT_ID),
+      bossTag: 'บอส AI โหดพิเศษ (Overclock)'
+    };
+
+    const me = requesterId ? roster.find((p) => p.userId === requesterId) : null;
+
+    res.status(200).json({
+      ok: true,
+      courtSummonsCount: me ? clampSummons(me.courtSummonsCount) : 0,
+      maxCards: courtEngine.MAX_SUMMONS_CARDS,
+      damageCap: courtEngine.DAMAGE_MAX,
+      onlineTargets: onlineHumans,
+      bossTarget: botTarget,
+      activeMatch: requesterId ? courtEngine.getActiveMatchForUser(requesterId) : null
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 🔍 เช็กว่าผู้เล่นมีคดีค้างอยู่ในศาลหรือไม่ (ใช้ตอนล็อกอินหรือรีเฟรชหน้าเว็บ)
+router.get('/court/active/:userId', (req, res) => {
+  setNoCacheHeaders(res);
+  const userId = String(req.params.userId || '').trim();
+  const match = userId ? courtEngine.getActiveMatchForUser(userId) : null;
+  res.status(200).json({ ok: true, match });
+});
+
+// 📨 ยื่นหมายศาลสั่งฟ้อง (หักการ์ด 1 ใบแบบ Atomic แล้วเด้งห้องศาลทั้ง 2 ฝั่งทันที)
+router.post('/court/challenge', async (req, res) => {
+  setNoCacheHeaders(res);
+  try {
+    const { userId, pin, targetId } = req.body || {};
+    const cleanUserId = String(userId || '').trim();
+    const cleanTargetId = String(targetId || '').trim();
+
+    if (!cleanUserId || !cleanTargetId) {
+      return res.status(400).json({ ok: false, error: 'กรุณาเลือกเป้าหมายที่จะยื่นฟ้องค่ะ' });
+    }
+    if (cleanUserId === cleanTargetId) {
+      return res.status(400).json({ ok: false, error: 'ไม่สามารถยื่นฟ้องตัวเองได้ค่ะ!' });
+    }
+
+    const plaintiffDoc = await User.findOne({ discordId: cleanUserId }).lean();
+    if (!plaintiffDoc) {
+      return res.status(404).json({ ok: false, error: 'ไม่พบบัญชีผู้ยื่นฟ้องค่ะ' });
+    }
+    if (isBotAccount(plaintiffDoc, cleanUserId)) {
+      return res.status(403).json({ ok: false, error: 'บอทไม่สามารถกดยื่นฟ้องเองได้ค่ะ' });
+    }
+    if (!isPinAuthorized(plaintiffDoc, pin)) {
+      return res.status(403).json({ ok: false, error: 'รหัสผ่าน 4 หลักไม่ถูกต้อง กรุณายืนยันตัวตนใหม่ค่ะ 🔒' });
+    }
+    if (courtEngine.isUserInMatch(cleanUserId)) {
+      return res.status(409).json({ ok: false, error: 'คุณกำลังติดคดีอยู่ในศาลอีกห้องค่ะ' });
+    }
+    if (courtEngine.isUserInMatch(cleanTargetId)) {
+      return res.status(409).json({ ok: false, error: 'เป้าหมายกำลังขึ้นศาลอยู่ในคดีอื่น กรุณารอสักครู่ค่ะ' });
+    }
+
+    // ตรวจสอบเป้าหมาย (น้องคอร์นจ๊อบท้าได้ตลอด • คนจริงต้องกำลังออนไลน์อยู่เท่านั้น)
+    let defendantDoc = null;
+    let targetIsBot = false;
+
+    if (cleanTargetId === CRON_BOT_ID) {
+      defendantDoc = await ensureCronBotUser();
+      targetIsBot = true;
+    } else {
+      if (!liveHub.isUserOnline(cleanTargetId)) {
+        return res.status(409).json({
+          ok: false,
+          error: 'เป้าหมายเพิ่งออฟไลน์ออกจากหน้าเว็บไปแล้ว กรุณาเลือกคนที่ออนไลน์อยู่ค่ะ'
+        });
+      }
+      defendantDoc = await User.findOne({ discordId: cleanTargetId }).lean();
+      if (!defendantDoc) {
+        return res.status(404).json({ ok: false, error: 'ไม่พบข้อมูลจำเลยในระบบค่ะ' });
+      }
+      targetIsBot = isBotAccount(defendantDoc, cleanTargetId);
+    }
+
+    // 🎴 หักการ์ดหมายศาล 1 ใบแบบ Atomic (กันกดย้ำฟ้องเบิ้ล)
+    const deductedPlaintiff = await User.findOneAndUpdate(
+      { discordId: cleanUserId, courtSummonsCount: { $gte: 1 } },
+      { $inc: { courtSummonsCount: -1 } },
+      { new: true }
+    ).lean();
+
+    if (!deductedPlaintiff) {
+      return res.status(400).json({
+        ok: false,
+        error: 'คุณไม่มีการ์ดหมายศาลเหลืออยู่แล้วค่ะ! ปั่นสล็อตหาการ์ดใหม่ก่อนนะคะ'
+      });
+    }
+
+    const pFormatted = formatPlayerDoc(deductedPlaintiff);
+    const dFormatted = formatPlayerDoc(defendantDoc);
+
+    const created = courtEngine.createMatch({
+      plaintiff: {
+        userId: pFormatted.userId,
+        displayName: pFormatted.displayName,
+        nickname: pFormatted.nickname,
+        avatar: pFormatted.avatar,
+        isBot: false
+      },
+      defendant: {
+        userId: dFormatted.userId,
+        displayName: dFormatted.displayName,
+        nickname: dFormatted.nickname,
+        avatar: dFormatted.avatar,
+        isBot: targetIsBot
+      }
+    });
+
+    if (!created.ok) {
+      // คืนการ์ดให้หากสร้างห้องไม่สำเร็จ
+      await User.findOneAndUpdate(
+        { discordId: cleanUserId },
+        { $inc: { courtSummonsCount: 1 } }
+      );
+      return res.status(409).json({ ok: false, error: created.error });
+    }
+
+    res.status(200).json({
+      ok: true,
+      match: created.match,
+      courtSummonsCount: clampSummons(deductedPlaintiff.courtSummonsCount)
+    });
+  } catch (err) {
+    console.error('[Court Challenge Error]:', err);
+    res.status(500).json({ ok: false, error: 'ไม่สามารถเปิดห้องพิจารณาคดีได้ในขณะนี้ค่ะ' });
+  }
+});
+
+// ✅ กดยืนยัน "พร้อมขึ้นศาล"
+router.post('/court/ready', async (req, res) => {
+  setNoCacheHeaders(res);
+  try {
+    const { userId, pin, matchId } = req.body || {};
+    const cleanUserId = String(userId || '').trim();
+    const cleanMatchId = String(matchId || '').trim();
+
+    if (!cleanUserId || !cleanMatchId) {
+      return res.status(400).json({ ok: false, error: 'ข้อมูลไม่ครบถ้วนค่ะ' });
+    }
+
+    const userDoc = await User.findOne({ discordId: cleanUserId }).select('casinoPin accountType').lean();
+    if (!userDoc || !isPinAuthorized(userDoc, pin)) {
+      return res.status(403).json({ ok: false, error: 'ยืนยันตัวตนไม่ผ่านค่ะ 🔒' });
+    }
+
+    const result = courtEngine.markReady(cleanMatchId, cleanUserId);
+    if (!result.ok) return res.status(400).json(result);
+
+    res.status(200).json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 🖱️ ส่งชุดคลิกรัวดันแถบสีแบบ Batch (รันในหน่วยความจำ 0 DB hit เพื่อความลื่นสูงสุด)
+router.post('/court/tap', (req, res) => {
+  setNoCacheHeaders(res);
+  const { userId, matchId, taps } = req.body || {};
+  const cleanUserId = String(userId || '').trim();
+  const cleanMatchId = String(matchId || '').trim();
+
+  if (!cleanUserId || !cleanMatchId) {
+    return res.status(400).json({ ok: false, error: 'ข้อมูลไม่ครบถ้วนค่ะ' });
+  }
+
+  const result = courtEngine.submitTaps(cleanMatchId, cleanUserId, taps);
+  res.status(result.ok ? 200 : 400).json(result);
 });
 
 // ==========================================
@@ -756,6 +1147,7 @@ router.post('/register', async (req, res) => {
       bankBalance: 0,
       casinoPin: cleanPin,
       scratchCount: 0,
+      courtSummonsCount: 0,
       collectedStamps: [],
       transactions: []
     });

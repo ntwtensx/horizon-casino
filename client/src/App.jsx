@@ -19,13 +19,16 @@ import {
   Crown,
   TrendingDown,
   CircleOff,
-  Clock
+  Clock,
+  Scale
 } from 'lucide-react';
 import './styles/bank.css';
 import './styles/theme-fx.css';
 import './styles/spin-tracker.css';
 import './styles/live-feed.css';
+import './styles/court-duel.css';
 import { casinoApi } from './api';
+import { courtApi } from './utils/courtApi';
 import { fireOutcomeEffect, fireStampUnlockBurst } from './utils/celebrationEffects';
 import {
   formatRelativeThai,
@@ -37,6 +40,8 @@ import { useCasinoLive } from './hooks/useCasinoLive';
 import CafeParticles from './components/CafeParticles.jsx';
 import TopFloatingDeck from './components/TopFloatingDeck.jsx';
 import LiveToastStack from './components/LiveToastStack.jsx';
+import CourtSummonsPicker from './components/CourtSummonsPicker.jsx';
+import CourtDuelModal from './components/CourtDuelModal.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import SlotMachine from './components/SlotMachine.jsx';
 import EventDisplay from './components/EventDisplay.jsx';
@@ -94,7 +99,7 @@ export default function App() {
   const [landmarks, setLandmarks] = useState(DEFAULT_LANDMARKS);
   const [tipJar, setTipJar] = useState(400);
   const [depositFeePct, setDepositFeePct] = useState(5);
-  const [stampCatalog, setStampCatalog] = useState({ totalStamps: 200, categories: [], stamps: [] });
+  const [stampCatalog, setStampCatalog] = useState({ totalStamps: 201, categories: [], stamps: [] });
   const [loadingInit, setLoadingInit] = useState(true);
 
   const [activePlayer, setActivePlayer] = useState(null);
@@ -102,6 +107,9 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(true);
   const [stampModalState, setStampModalState] = useState({ open: false, category: 'ALL' });
   const [bankModalState, setBankModalState] = useState({ open: false, tab: 'BANK' });
+
+  const [courtPickerOpen, setCourtPickerOpen] = useState(false);
+  const [activeCourtMatch, setActiveCourtMatch] = useState(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedLmId, setSelectedLmId] = useState(null);
@@ -131,6 +139,17 @@ export default function App() {
     activePlayerRef.current = activePlayer;
   }, [activePlayer]);
 
+  // อัปเดตสถานะห้องศาลอย่างปลอดภัย (กันแพ็กเก็ตคลิกล่าช้ามาทับสถานะ FINISHED)
+  const syncCourtMatch = useCallback((nextMatch) => {
+    if (!nextMatch?.matchId) return;
+    setActiveCourtMatch((prev) => {
+      if (prev && prev.matchId === nextMatch.matchId && prev.status === 'FINISHED' && nextMatch.status !== 'FINISHED') {
+        return prev;
+      }
+      return nextMatch;
+    });
+  }, []);
+
   const dismissToast = useCallback((id) => {
     const tid = toastTimersRef.current.get(id);
     if (tid) {
@@ -140,19 +159,16 @@ export default function App() {
     setLiveToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const pushLiveToast = useCallback(
-    (toastObj, durationMs = 5600) => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      const entry = { id, ...toastObj };
-      setLiveToasts((prev) => [entry, ...prev].slice(0, 3));
-      const tid = setTimeout(() => {
-        toastTimersRef.current.delete(id);
-        setLiveToasts((prev) => prev.filter((t) => t.id !== id));
-      }, durationMs);
-      toastTimersRef.current.set(id, tid);
-    },
-    []
-  );
+  const pushLiveToast = useCallback((toastObj, durationMs = 5600) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const entry = { id, ...toastObj };
+    setLiveToasts((prev) => [entry, ...prev].slice(0, 3));
+    const tid = setTimeout(() => {
+      toastTimersRef.current.delete(id);
+      setLiveToasts((prev) => prev.filter((t) => t.id !== id));
+    }, durationMs);
+    toastTimersRef.current.set(id, tid);
+  }, []);
 
   const triggerFloatingDelta = useCallback((deltaValue) => {
     if (!deltaValue) return;
@@ -200,7 +216,6 @@ export default function App() {
       if (typeof data.depositFeePct === 'number') setDepositFeePct(data.depositFeePct);
       if (data.stampCatalog) setStampCatalog(data.stampCatalog);
 
-      // ซิงก์ยอดผู้เล่นที่ล็อกอินอยู่ให้ตรงกับฐานข้อมูลเมื่อรีเฟรชหรือต่อสายกลับ (เฉพาะตอนไม่ได้กำลังปั่น)
       const myId = activePlayerRef.current?.userId;
       const busyNow = spinPhaseRef.current === 'SPINNING' || spinPhaseRef.current === 'MENU_SHOW';
       if (myId && !busyNow) {
@@ -221,7 +236,7 @@ export default function App() {
     };
   }, [loadCasinoData, clearTimers]);
 
-  // 📡 จัดการสัญญาณไลฟ์เรียลไทม์จากเซิร์ฟเวอร์ (SSE)
+  // 📡 จัดการสัญญาณไลฟ์เรียลไทม์จากเซิร์ฟเวอร์ (SSE: สล็อต + ธนาคาร + ศาลคาเฟ่)
   const handleLiveEvent = useCallback(
     (payload) => {
       if (!payload || !payload.type) return;
@@ -229,6 +244,60 @@ export default function App() {
       const myId = myPlayer?.userId || '';
       const isCurrentlyBusy =
         spinPhaseRef.current === 'SPINNING' || spinPhaseRef.current === 'MENU_SHOW';
+
+      // ⚖️ A. อัปเดตสถานะห้องศาลแบบเรียลไทม์ (เด้งหน้าต่างลอยปิดไม่ได้ทับหน้าจอเดิมทันที)
+      if ((payload.type === 'COURT_STATE' || payload.type === 'COURT_RESULT') && payload.match) {
+        const m = payload.match;
+        if (myId && (m.plaintiff?.userId === myId || m.defendant?.userId === myId)) {
+          setCourtPickerOpen(false);
+          closeAllDrawers();
+          syncCourtMatch(m);
+        }
+        return;
+      }
+
+      // ⚖️ B. คำพิพากษาศาลเสร็จสิ้น -> อัปเดตยอด Leaderboard ทั้งร้าน + แจ้งผลสด
+      if (payload.type === 'COURT_SETTLED') {
+        const updates = Array.isArray(payload.updates) ? payload.updates : [];
+        const updateMap = new Map(updates.map((u) => [u.userId, u]));
+
+        if (updateMap.size > 0) {
+          setPlayers((prev) =>
+            prev.map((p) => {
+              const u = updateMap.get(p.userId);
+              if (!u) return p;
+              return { ...p, walletBalance: u.walletBalance, bankBalance: u.bankBalance };
+            })
+          );
+        }
+
+        const myUpdate = myId ? updateMap.get(myId) : null;
+        if (myUpdate) {
+          lastExternalSelfTouchMsRef.current = Date.now();
+          const netDiff = Number(myUpdate.walletDelta || 0) + Number(myUpdate.bankDelta || 0);
+          setActivePlayer((curr) =>
+            curr && curr.userId === myId
+              ? { ...curr, walletBalance: myUpdate.walletBalance, bankBalance: myUpdate.bankBalance }
+              : curr
+          );
+          if (netDiff !== 0) triggerFloatingDelta(netDiff);
+        } else if (payload.winnerRole && payload.winnerRole !== 'DRAW' && payload.amount > 0) {
+          // ประกาศข่าวสดให้คนอื่นในร้านเห็นผลคดี
+          pushLiveToast(
+            {
+              kind: 'global-win',
+              tag: 'ผลคำพิพากษาศาล',
+              avatar: payload.plaintiff?.avatar || DEFAULT_AVATAR,
+              emoji: '⚖️',
+              amount: Number(payload.amount || 0),
+              title: `${payload.winnerName} ชนะคดี ${payload.loserName}!`,
+              sub: `คว้าค่าเสียหาย ${Number(payload.amount).toLocaleString()} เหรียญ (×${payload.multiplier} • ${payload.totalClicks} คลิก)`
+            },
+            6200
+          );
+        }
+        return;
+      }
 
       // 1. สมาชิกใหม่สมัครเข้าคาเฟ่
       if (payload.type === 'PLAYER_REGISTERED' && payload.player) {
@@ -269,19 +338,17 @@ export default function App() {
         return;
       }
 
-      // 3. มีคนปั่นสล็อต (ทั้งผู้เล่นอื่น, น้องคอร์นจ๊อบ หรือตัวเราเองจากอีกอุปกรณ์)
+      // 3. มีคนปั่นสล็อต
       if (payload.type === 'SPIN_RESULT' && payload.actor) {
         const { actor, actorDelta, event, affectedFriends = [], landmarks: nextLms, tipJar: nextJar } = payload;
         const isMyOwnSpin = Boolean(myId && actor.userId === myId);
 
-        // 🔒 กันสปอยล์ 100%: ถ้าเป็นรอบที่เรากำลังหมุน/พลิกการ์ดอยู่ในแท็บนี้ ให้ข้ามการอัปเดตของ SSE ไปก่อน
         if (isMyOwnSpin && isCurrentlyBusy) {
           return;
         }
 
         const friendMap = new Map(affectedFriends.map((f) => [f.userId, f]));
 
-        // อัปเดตตารางผู้เล่นทั้งหมดใน Leaderboard ทันที
         setPlayers((prev) => {
           let actorFound = false;
           const updated = prev.map((p) => {
@@ -292,6 +359,10 @@ export default function App() {
                 walletBalance: actor.walletBalance,
                 bankBalance: actor.bankBalance,
                 scratchCount: actor.scratchCount,
+                courtSummonsCount:
+                  typeof actor.courtSummonsCount === 'number'
+                    ? actor.courtSummonsCount
+                    : p.courtSummonsCount || 0,
                 lastScratchAt: actor.lastScratchAt,
                 collectedStamps: actor.collectedStamps || p.collectedStamps
               };
@@ -317,11 +388,9 @@ export default function App() {
           return updated;
         });
 
-        // อัปเดตแลนด์มาร์ก 5 โซน + กระปุกหมูทันที
         if (Array.isArray(nextLms) && nextLms.length === 5) setLandmarks(nextLms);
         if (typeof nextJar === 'number') setTipJar(nextJar);
 
-        // กรณีเราเปิดคาเฟ่ไว้ 2 แท็บ แล้วอีกแท็บเป็นคนปั่น (แท็บนี้ว่างอยู่) -> ซิงก์ยอดเราให้ตรง
         if (isMyOwnSpin && !isCurrentlyBusy) {
           setActivePlayer((curr) =>
             curr && curr.userId === myId
@@ -330,6 +399,10 @@ export default function App() {
                   walletBalance: actor.walletBalance,
                   bankBalance: actor.bankBalance,
                   scratchCount: actor.scratchCount,
+                  courtSummonsCount:
+                    typeof actor.courtSummonsCount === 'number'
+                      ? actor.courtSummonsCount
+                      : curr.courtSummonsCount || 0,
                   lastScratchAt: actor.lastScratchAt,
                   collectedStamps: actor.collectedStamps || curr.collectedStamps
                 }
@@ -341,7 +414,6 @@ export default function App() {
         const actorShortName = actor.nickname?.trim() ? actor.nickname.trim() : actor.displayName;
         const isBot = actor.accountType === 'bot';
 
-        // 💸 เช็กว่าอีเวนท์ของเพื่อนมากระทบ "เงินของเรา" หรือไม่!
         const myImpact = myId ? friendMap.get(myId) : null;
         if (myImpact) {
           lastExternalSelfTouchMsRef.current = Date.now();
@@ -381,7 +453,6 @@ export default function App() {
           return;
         }
 
-        // 📣 ข่าวสดของร้าน: แสดงผลลัพธ์ของคนอื่น / น้องคอร์นจ๊อบแบบเรียลไทม์
         const actorNet = Number(actorDelta?.walletDelta || 0) + Number(actorDelta?.bankDelta || 0);
         const kind =
           actorNet > 0 || ['JACKPOT', 'WIN', 'MIRACLE'].includes(event?.outcomeType)
@@ -405,10 +476,11 @@ export default function App() {
         );
       }
     },
-    [pushLiveToast, triggerFloatingDelta]
+    [pushLiveToast, triggerFloatingDelta, closeAllDrawers, syncCourtMatch]
   );
 
-  const { liveStatus, onlineCount } = useCasinoLive({
+  const { liveStatus, onlineCount, onlineUserIds } = useCasinoLive({
+    userId: activePlayer?.userId || '',
     onEvent: handleLiveEvent,
     onReconnect: () => loadCasinoData({ silent: true })
   });
@@ -422,7 +494,6 @@ export default function App() {
     [players]
   );
 
-  // หาผู้เล่นที่โยกสล็อตล่าสุดของทั้งร้าน
   const latestGlobalSpin = useMemo(() => {
     let best = null;
     let bestMs = 0;
@@ -466,6 +537,7 @@ export default function App() {
   }, [spinPhase, spinResult]);
 
   const isBusy = spinPhase === 'SPINNING' || spinPhase === 'MENU_SHOW';
+  const mySummonsCount = Math.max(0, Number(activePlayer?.courtSummonsCount || 0));
 
   const openBankModal = (tab = 'BANK') => {
     if (!activePlayer || isBusy) return;
@@ -476,6 +548,12 @@ export default function App() {
   const openStampModal = (category = 'ALL') => {
     closeAllDrawers();
     setStampModalState({ open: true, category });
+  };
+
+  const openCourtPicker = () => {
+    if (!activePlayer || isBusy || mySummonsCount <= 0) return;
+    closeAllDrawers();
+    setCourtPickerOpen(true);
   };
 
   const handleBalancesUpdated = useCallback((userId, walletBalance, bankBalance) => {
@@ -496,6 +574,7 @@ export default function App() {
     const normalized = {
       ...player,
       bankBalance: Math.max(0, Number(player.bankBalance || 0)),
+      courtSummonsCount: Math.max(0, Number(player.courtSummonsCount || 0)),
       lastScratchAt: player.lastScratchAt || null
     };
 
@@ -503,6 +582,7 @@ export default function App() {
     setVerifiedPin(pin);
     setAuthModalOpen(false);
     closeAllDrawers();
+    setCourtPickerOpen(false);
     setBankModalState({ open: false, tab: 'BANK' });
     updateSpinPhase('IDLE');
     setSpinProgress(0);
@@ -519,6 +599,13 @@ export default function App() {
         : [...prev, { ...normalized, hasPin: true }];
       return updated.sort((a, b) => a.displayName.localeCompare(b.displayName, 'th'));
     });
+
+    // เช็กเผื่อบัญชีนี้กำลังมีคดีค้างอยู่ในศาล (กันหนีคดีด้วยการรีเฟรช)
+    courtApi.getActive(normalized.userId).then((res) => {
+      if (res?.ok && res.match) {
+        syncCourtMatch(res.match);
+      }
+    });
   };
 
   const finalizeOutcomeReveal = useCallback(
@@ -528,7 +615,6 @@ export default function App() {
       updateSpinPhase('REVEALED');
 
       const spunTimestamp = res.lastScratchAt || new Date().toISOString();
-      // ถ้ามีเพื่อนปั่นโดนเราระหว่างที่เรากำลังพลิกการ์ด อย่าเอายอดเก่าของรอบเรามาทับยอดใหม่จากเพื่อน
       const hadNewerExternalTouch = lastExternalSelfTouchMsRef.current > ownSpinStartedAtMsRef.current;
 
       setActivePlayer((curr) =>
@@ -542,6 +628,10 @@ export default function App() {
                   ? res.newBankBalance
                   : curr.bankBalance || 0,
               scratchCount: res.scratchCount,
+              courtSummonsCount:
+                typeof res.courtSummonsCount === 'number'
+                  ? res.courtSummonsCount
+                  : curr.courtSummonsCount || 0,
               lastScratchAt: spunTimestamp,
               collectedStamps: res.collectedStamps || curr.collectedStamps
             }
@@ -580,6 +670,10 @@ export default function App() {
                   ? res.newBankBalance
                   : p.bankBalance || 0,
               scratchCount: res.scratchCount,
+              courtSummonsCount:
+                typeof res.courtSummonsCount === 'number'
+                  ? res.courtSummonsCount
+                  : p.courtSummonsCount || 0,
               lastScratchAt: spunTimestamp,
               collectedStamps: res.collectedStamps || p.collectedStamps
             };
@@ -765,6 +859,21 @@ export default function App() {
                 <span>{onlineCount}</span>
               </span>
 
+              {/* ⚖️ ปุ่มการ์ดหมายศาลเรืองแสง (โผล่ทันทีเมื่อถือการ์ด >= 1 ใบ กดใช้เมื่อไรก็ได้) */}
+              {activePlayer && mySummonsCount > 0 && (
+                <button
+                  type="button"
+                  className="court-card-top-btn"
+                  onClick={openCourtPicker}
+                  disabled={isBusy}
+                  title={`ใช้การ์ดหมายศาลสั่งฟ้อง (ถืออยู่ ${mySummonsCount}/3 ใบ)`}
+                >
+                  <Scale {...ICON_BASE} size={13} />
+                  <span className="court-card-top-label">หมายศาล</span>
+                  <span>×{mySummonsCount}</span>
+                </button>
+              )}
+
               {activePlayer && (
                 <>
                   <button
@@ -846,7 +955,7 @@ export default function App() {
             activePlayerId={activePlayer?.userId || ''}
             selectedLmId={selectedLmId}
             ownedStampCount={ownedStampCount}
-            totalStamps={stampCatalog.totalStamps || 200}
+            totalStamps={stampCatalog.totalStamps || 201}
             onSelectLandmark={handleSelectLandmark}
             onCloseDrawers={closeAllDrawers}
             onOpenStampBook={() => openStampModal('ALL')}
@@ -966,6 +1075,22 @@ export default function App() {
           <div className="drawer-actions">
             <button
               type="button"
+              className="btn-pill btn-court-drawer"
+              onClick={openCourtPicker}
+              disabled={!activePlayer || isBusy || mySummonsCount <= 0}
+              title={
+                mySummonsCount > 0
+                  ? 'กดเลือกเพื่อนออนไลน์หรือบอสน้องคอร์นจ๊อบเพื่อยื่นฟ้องศาล'
+                  : 'ยังไม่มีการ์ดหมายศาล (ปั่นสล็อตเพื่อสุ่มรับการ์ด)'
+              }
+            >
+              <Scale {...ICON_BASE} size={14} />
+              <span>หมายศาล</span>
+              <span className="stamp-pill-count">{mySummonsCount}/3</span>
+            </button>
+
+            <button
+              type="button"
               className="btn-pill"
               onClick={() => openBankModal('BANK')}
               disabled={!activePlayer || isBusy}
@@ -990,7 +1115,7 @@ export default function App() {
               <BookOpen {...ICON_BASE} size={14} />
               <span>สมุดแสตมป์</span>
               <span className="stamp-pill-count">
-                {ownedStampCount}/{stampCatalog.totalStamps || 200}
+                {ownedStampCount}/{stampCatalog.totalStamps || 201}
               </span>
             </button>
 
@@ -1096,6 +1221,36 @@ export default function App() {
           stampCatalog={stampCatalog}
           activePlayer={activePlayer}
           initialCategory={stampModalState.category}
+        />
+
+        <CourtSummonsPicker
+          isOpen={courtPickerOpen}
+          activePlayer={activePlayer}
+          verifiedPin={verifiedPin}
+          onlineUserIds={onlineUserIds}
+          onClose={() => setCourtPickerOpen(false)}
+          onChallengeStarted={(match, nextCount) => {
+            setCourtPickerOpen(false);
+            if (typeof nextCount === 'number' && activePlayer?.userId) {
+              setActivePlayer((curr) =>
+                curr ? { ...curr, courtSummonsCount: nextCount } : curr
+              );
+              setPlayers((prev) =>
+                prev.map((p) =>
+                  p.userId === activePlayer.userId ? { ...p, courtSummonsCount: nextCount } : p
+                )
+              );
+            }
+            syncCourtMatch(match);
+          }}
+        />
+
+        <CourtDuelModal
+          match={activeCourtMatch}
+          activePlayerId={activePlayer?.userId || ''}
+          verifiedPin={verifiedPin}
+          onMatchSync={syncCourtMatch}
+          onCloseFinished={() => setActiveCourtMatch(null)}
         />
       </div>
     </>
