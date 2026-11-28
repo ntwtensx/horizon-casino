@@ -1,4 +1,4 @@
-/* ================= Horizon Casino: Courtroom Duel (Pastel • Steady Frame • Impact & Fast Particles) ================= */
+/* ================= Horizon Casino: Courtroom Duel (Pastel • Bidirectional Clash • Dynamic BG FX) ================= */
 
 /* ⚖️ ปุ่มถือการ์ดหมายศาลเรืองแสงบนแถบบน */
 .court-card-top-btn {
@@ -261,7 +261,7 @@
   line-height: 1.45;
 }
 
-/* ================= หน้าต่างศาลลอยบังคับ (นิ่งสนิท • โทนพาสเทลละมุน) ================= */
+/* ================= หน้าต่างศาลลอยบังคับ (นิ่งสนิท • โทนพาสเทล • พื้นหลังออร่า 2 ฝ่าย) ================= */
 .court-duel-overlay {
   position: fixed;
   inset: 0;
@@ -278,6 +278,7 @@
 
 .court-duel-modal {
   position: relative;
+  overflow: hidden;
   width: min(560px, 100%);
   background: linear-gradient(165deg, #fffdf9 0%, #f9f2ea 100%);
   border: 2.5px solid #e6ba6e;
@@ -290,6 +291,128 @@
   flex-direction: column;
   gap: 10px;
   transition: border-color 0.28s ease, box-shadow 0.28s ease;
+}
+
+/* ✨ เอฟเฟคพื้นหลัง 2 สีพาสเทลวิ่งปะทะกันภายในหน้าต่างศาล */
+.court-modal-bg-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+  opacity: 0.35;
+  transition: opacity 0.3s ease;
+}
+
+.court-modal-bg-fx.is-fighting {
+  opacity: 0.92;
+}
+
+.court-bg-aura {
+  position: absolute;
+  top: -15%;
+  bottom: -15%;
+  transition: width 0.18s ease-out;
+}
+
+.court-bg-aura.left {
+  left: 0;
+  background:
+    radial-gradient(circle at 18% 50%, rgba(255, 168, 196, 0.44) 0%, transparent 66%),
+    linear-gradient(90deg, rgba(255, 212, 226, 0.52) 0%, rgba(255, 224, 234, 0.14) 85%, transparent 100%);
+}
+
+.court-bg-aura.right {
+  right: 0;
+  background:
+    radial-gradient(circle at 82% 50%, rgba(146, 198, 255, 0.44) 0%, transparent 66%),
+    linear-gradient(270deg, rgba(196, 226, 255, 0.52) 0%, rgba(214, 236, 255, 0.14) 85%, transparent 100%);
+}
+
+/* เส้นพลังงานพื้นหลังวิ่งสวนทางกันทั้ง 2 ฝั่งตอนกำลังสู้ */
+.court-bg-streams {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.court-modal-bg-fx.is-fighting .court-bg-streams {
+  opacity: 0.55;
+}
+
+.court-bg-streams.left {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 42px,
+    rgba(244, 146, 176, 0.28) 42px 66px,
+    transparent 66px 120px
+  );
+  background-size: 240px 100%;
+  animation: bgStreamRight 0.55s linear infinite;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 45%, transparent 62%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 45%, transparent 62%);
+}
+
+.court-bg-streams.right {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 42px,
+    rgba(130, 188, 248, 0.28) 42px 66px,
+    transparent 66px 120px
+  );
+  background-size: 240px 100%;
+  animation: bgStreamLeft 0.55s linear infinite;
+  -webkit-mask-image: linear-gradient(270deg, #000 0%, #000 45%, transparent 62%);
+  mask-image: linear-gradient(270deg, #000 0%, #000 45%, transparent 62%);
+}
+
+.court-modal-bg-fx.is-sudden .court-bg-streams.left,
+.court-modal-bg-fx.is-sudden .court-bg-streams.right {
+  animation-duration: 0.28s;
+  opacity: 0.8;
+}
+
+@keyframes bgStreamRight {
+  from { background-position: 0 0; }
+  to { background-position: 240px 0; }
+}
+
+@keyframes bgStreamLeft {
+  from { background-position: 240px 0; }
+  to { background-position: 0 0; }
+}
+
+/* แสงแฟลชพื้นหลังอ่อนๆ ตอนเกิดการกระแทก */
+.court-bg-clash-pulse {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: bgClashFlash 0.28s ease-out forwards;
+}
+
+.court-bg-clash-pulse.hit-left {
+  background: radial-gradient(circle at 35% 50%, rgba(255, 168, 196, 0.34), transparent 65%);
+}
+
+.court-bg-clash-pulse.hit-right {
+  background: radial-gradient(circle at 65% 50%, rgba(146, 198, 255, 0.34), transparent 65%);
+}
+
+.court-bg-clash-pulse.hit-both {
+  background: radial-gradient(circle at 50% 50%, rgba(255, 232, 168, 0.42), transparent 68%);
+}
+
+@keyframes bgClashFlash {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ยกเนื้อหาทั้งหมดให้อยู่เหนือพื้นหลังเอฟเฟค */
+.court-duel-modal > :not(.court-modal-bg-fx) {
+  position: relative;
+  z-index: 1;
 }
 
 .court-duel-modal.is-sudden-death {
@@ -323,16 +446,16 @@
   font-size: 0.68rem;
   font-weight: 700;
   color: #a64a60;
-  background: #fdeef2;
+  background: rgba(253, 238, 242, 0.92);
   border: 1px solid #f0bcc9;
   padding: 3px 9px;
   border-radius: 999px;
   white-space: nowrap;
 }
 
-/* ป้ายค่าเสียหาย & ตัวคูณเรียลไทม์ (ล็อกความกว้างตัวเลขไม่ให้ดิ้น) */
+/* ป้ายค่าเสียหาย & ตัวคูณเรียลไทม์ */
 .court-stake-panel {
-  background: linear-gradient(135deg, #543b3a 0%, #3a2730 100%);
+  background: linear-gradient(135deg, rgba(84, 59, 58, 0.95) 0%, rgba(58, 39, 48, 0.96) 100%);
   color: #fffdf9;
   border-radius: 18px;
   padding: 10px 14px;
@@ -409,14 +532,14 @@
 }
 
 .court-fighter-card.side-plaintiff {
-  background: linear-gradient(135deg, #fff5f8 0%, #ffe0ea 100%);
+  background: linear-gradient(135deg, rgba(255, 245, 248, 0.94) 0%, rgba(255, 224, 234, 0.94) 100%);
   border-color: #f2a9be;
 }
 
 .court-fighter-card.side-defendant {
   flex-direction: row-reverse;
   text-align: right;
-  background: linear-gradient(135deg, #f2f8ff 0%, #dcecff 100%);
+  background: linear-gradient(135deg, rgba(242, 248, 255, 0.94) 0%, rgba(220, 236, 255, 0.94) 100%);
   border-color: #9ec5f5;
 }
 
@@ -497,7 +620,7 @@
   color: #ffffff;
 }
 
-/* 🔒 ช่องจองความสูงคงที่สำหรับแบนเนอร์แจ้งเตือน (ไม่ทำให้หน้าต่างกระตุกขึ้นลงเวลาข้อความสลับไปมา) */
+/* 🔒 ช่องจองความสูงคงที่สำหรับแบนเนอร์แจ้งเตือน */
 .court-alert-slot {
   height: 32px;
   flex-shrink: 0;
@@ -536,13 +659,13 @@
 }
 
 .court-alert-banner.idle-tip {
-  background: rgba(245, 236, 226, 0.78);
-  color: #8b7269;
+  background: rgba(255, 253, 249, 0.84);
+  color: #7d645b;
   border: 1px dashed #dfcbb7;
   font-weight: 700;
 }
 
-/* 🔒 โซนเวทีกลางความสูงคงที่ กันหน้าต่างยืดหดตอนสลับเฟส */
+/* 🔒 โซนเวทีกลางความสูงคงที่ */
 .court-stage-slot {
   min-height: 224px;
   display: flex;
@@ -553,7 +676,7 @@
 /* ================= โซนกดพร้อม ================= */
 .court-ready-box {
   min-height: 224px;
-  background: #fffdf9;
+  background: rgba(255, 253, 249, 0.92);
   border: 1.5px dashed #d9b69a;
   border-radius: 18px;
   padding: 16px 14px;
@@ -638,7 +761,7 @@
 .court-countdown-stage {
   min-height: 224px;
   border-radius: 20px;
-  background: radial-gradient(circle at center, #fff7e4 0%, #fae7cc 100%);
+  background: radial-gradient(circle at center, rgba(255, 247, 228, 0.94) 0%, rgba(250, 231, 204, 0.94) 100%);
   border: 2px solid #e6ba6e;
   display: flex;
   flex-direction: column;
@@ -661,7 +784,7 @@
   color: #6e4110;
 }
 
-/* ================= สนามรัวคลิกดันสี (พาสเทล + อนูภาคสีวิ่งเร็ว + เอฟเฟคกระแทก) ================= */
+/* ================= สนามรัวคลิกดันสี (บู้กันสองฝั่ง + กระแทกไปมา) ================= */
 .court-arena-wrap {
   position: relative;
   min-height: 224px;
@@ -674,7 +797,7 @@
 .court-tug-track-shell {
   position: relative;
   width: 100%;
-  height: 62px;
+  height: 64px;
   border-radius: 17px;
 }
 
@@ -685,14 +808,12 @@
   border-radius: 17px;
   overflow: hidden;
   border: 2.5px solid #634844;
-  /* ฝั่งจำเลย: ฟ้าพาสเทลฟอร์เก็ตมีน็อต */
   background: linear-gradient(90deg, #a7d1ff 0%, #7cb4f7 52%, #66a0ee 100%);
   box-shadow:
     inset 0 3px 10px rgba(45, 74, 118, 0.18),
     0 6px 18px -6px rgba(99, 72, 68, 0.24);
 }
 
-/* ฝั่งโจทก์: ชมพูซากุระ-พีชพาสเทล */
 .court-tug-plaintiff-fill {
   position: absolute;
   top: 0;
@@ -703,7 +824,6 @@
   z-index: 1;
 }
 
-/* แคนวาสอนูภาคสีวิ่งเร็วๆ รัวๆ + ประกายปะทะ 60fps */
 .court-clash-canvas {
   position: absolute;
   inset: 0;
@@ -724,7 +844,6 @@
   pointer-events: none;
 }
 
-/* เส้นแสงปะทะและคลื่นกระแทกตรงรอยต่อสองสี */
 .court-clash-seam {
   position: absolute;
   top: -8px;
@@ -751,13 +870,28 @@
   animation: clashShockRing 0.34s cubic-bezier(0.16, 0.88, 0.32, 1) forwards;
 }
 
+.court-clash-shockwave.hit-left {
+  border-color: #ffd6e4;
+  box-shadow: 0 0 18px rgba(247, 152, 178, 0.95);
+}
+
+.court-clash-shockwave.hit-right {
+  border-color: #d6ecff;
+  box-shadow: 0 0 18px rgba(132, 188, 252, 0.95);
+}
+
+.court-clash-shockwave.hit-both {
+  border-color: #fff3b0;
+  box-shadow: 0 0 22px rgba(255, 224, 128, 1);
+}
+
 .court-clash-flash {
   position: absolute;
   top: 50%;
-  width: 58px;
-  height: 58px;
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(255, 232, 168, 0.65) 45%, transparent 72%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(255, 232, 168, 0.68) 45%, transparent 72%);
   transform: translate(-50%, -50%) scale(0.4);
   z-index: 4;
   pointer-events: none;
@@ -766,12 +900,12 @@
 
 @keyframes clashShockRing {
   0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.55); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.95); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.05); }
 }
 
 @keyframes clashFlashPop {
   0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.7); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.75); }
 }
 
 .court-tug-clash-pin {
@@ -808,7 +942,7 @@
   pointer-events: none;
 }
 
-/* ปุ่มพื้นที่สแปมคลิกขนาดใหญ่ (กรอบนอกตรึงนิ่ง 100% • อนูภาคเส้นแสงวิ่งในปุ่ม + กระแทกข้างใน) */
+/* ปุ่มพื้นที่สแปมคลิกขนาดใหญ่ */
 .court-spam-pad {
   position: relative;
   width: 100%;
@@ -840,7 +974,6 @@
   box-shadow: 0 12px 26px rgba(108, 166, 238, 0.38);
 }
 
-/* ชั้นอนูภาคเส้นความเร็ววิ่งพุ่งในปุ่มกด */
 .court-pad-speedlines {
   position: absolute;
   inset: 0;
@@ -911,7 +1044,6 @@
   text-shadow: 0 1px 4px rgba(68, 36, 48, 0.22);
 }
 
-/* วงแหวนกระแทกและตัวเลขลอยตอนแตะปุ่ม */
 .court-tap-ripple {
   position: absolute;
   width: 56px;
@@ -959,17 +1091,17 @@
 }
 
 .court-verdict-box.is-win {
-  background: linear-gradient(145deg, #f3fcf6 0%, #dcf5e6 100%);
+  background: linear-gradient(145deg, rgba(243, 252, 246, 0.95) 0%, rgba(220, 245, 230, 0.95) 100%);
   border: 2px solid #84cca0;
 }
 
 .court-verdict-box.is-lose {
-  background: linear-gradient(145deg, #fff6f8 0%, #fce0e7 100%);
+  background: linear-gradient(145deg, rgba(255, 246, 248, 0.95) 0%, rgba(252, 224, 231, 0.95) 100%);
   border: 2px solid #eba0b4;
 }
 
 .court-verdict-box.is-draw {
-  background: linear-gradient(145deg, #fbf8f3 0%, #f0e8de 100%);
+  background: linear-gradient(145deg, rgba(251, 248, 243, 0.95) 0%, rgba(240, 232, 222, 0.95) 100%);
   border: 2px solid #d4c0ae;
 }
 
@@ -1038,7 +1170,7 @@
   }
 
   .court-tug-track-shell {
-    height: 56px;
+    height: 58px;
   }
 
   .court-spam-pad {
@@ -1047,7 +1179,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .court-pad-speedlines {
+  .court-pad-speedlines,
+  .court-bg-streams.left,
+  .court-bg-streams.right {
     animation: none;
   }
 }

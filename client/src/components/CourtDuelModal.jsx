@@ -22,11 +22,11 @@ import { ICON_BASE } from './MotionPrimitives.jsx';
 
 const DEFAULT_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png';
 
-const PLAINTIFF_PARTICLES = ['#fff0f5', '#ffd1e0', '#ffb3c9', '#ffe2b8', '#ffffff'];
-const DEFENDANT_PARTICLES = ['#f0f8ff', '#cce5ff', '#a8d1ff', '#d6f5f0', '#ffffff'];
+const PLAINTIFF_PARTICLES = ['#fff0f5', '#ffd1e0', '#ffadc6', '#ffe2b8', '#ffffff'];
+const DEFENDANT_PARTICLES = ['#f0f8ff', '#cce5ff', '#a3ccff', '#d6f5f0', '#ffffff'];
 const CLASH_SPARK_COLORS = ['#ffffff', '#fff0b3', '#ffc2d6', '#b8dbff', '#ffd9a8'];
 
-// ✨ แคนวาสอนูภาคสีพาสเทลวิ่งเร็วๆ รัวๆ + ประกายระเบิดจุดปะทะ (60fps)
+// ✨ แคนวาสอนูภาคสีพาสเทล 2 ฝั่งวิ่งพุ่งชนกันรัวๆ + ยิงลำแสงกระแทกไปมา (60fps)
 function CourtClashCanvas({ barPct, isSuddenDeath, impactQueueRef }) {
   const canvasRef = useRef(null);
   const barPctRef = useRef(barPct);
@@ -67,42 +67,48 @@ function CourtClashCanvas({ barPct, isSuddenDeath, impactQueueRef }) {
     const streaks = [];
     const sparks = [];
 
-    const spawnStreak = (side) => {
+    const spawnStreak = (side, power = 1) => {
       const isLeft = side === 'left';
-      const speedBoost = suddenRef.current ? 1.45 : 1;
+      const speedBoost = (suddenRef.current ? 1.45 : 1) * (power > 1 ? 1.35 : 1);
       const palette = isLeft ? PLAINTIFF_PARTICLES : DEFENDANT_PARTICLES;
-      const speed = (6.5 + Math.random() * 8.5) * speedBoost;
+      const speed = (7.2 + Math.random() * 8.5) * speedBoost;
       streaks.push({
         side,
-        x: isLeft ? -16 - Math.random() * 30 : width + 16 + Math.random() * 30,
-        y: 5 + Math.random() * (height - 10),
+        x: isLeft ? -14 - Math.random() * 24 : width + 14 + Math.random() * 24,
+        y: 6 + Math.random() * (height - 12),
         vx: isLeft ? speed : -speed,
-        len: 14 + Math.random() * 24,
-        thickness: 1.8 + Math.random() * 2.4,
-        alpha: 0.55 + Math.random() * 0.42,
+        len: (16 + Math.random() * 24) * (power > 1 ? 1.3 : 1),
+        thickness: (2 + Math.random() * 2.2) * (power > 1 ? 1.45 : 1),
+        alpha: power > 1 ? 0.95 : 0.58 + Math.random() * 0.38,
         color: palette[Math.floor(Math.random() * palette.length)]
       });
     };
 
-    const spawnBurst = (cx, count = 10, dirBias = 0) => {
+    const spawnBurst = (cx, count = 12, side = 'both') => {
       for (let i = 0; i < count; i += 1) {
         const angle = (Math.random() - 0.5) * Math.PI * 2;
-        const spd = 2.4 + Math.random() * 6.4;
+        const spd = 2.8 + Math.random() * 6.8;
+        const bias = side === 'left' ? 1.8 : side === 'right' ? -1.8 : 0;
+        const palette =
+          side === 'left'
+            ? PLAINTIFF_PARTICLES
+            : side === 'right'
+              ? DEFENDANT_PARTICLES
+              : CLASH_SPARK_COLORS;
         sparks.push({
           x: cx + (Math.random() - 0.5) * 6,
-          y: height * (0.2 + Math.random() * 0.6),
-          vx: Math.cos(angle) * spd + dirBias * 2.2,
+          y: height * (0.18 + Math.random() * 0.64),
+          vx: Math.cos(angle) * spd + bias,
           vy: Math.sin(angle) * spd,
-          r: 2 + Math.random() * 3.2,
+          r: 2.2 + Math.random() * 3.2,
           life: 1,
-          decay: 0.055 + Math.random() * 0.05,
-          color: CLASH_SPARK_COLORS[Math.floor(Math.random() * CLASH_SPARK_COLORS.length)]
+          decay: 0.052 + Math.random() * 0.048,
+          color: palette[Math.floor(Math.random() * palette.length)]
         });
       }
     };
 
-    // ปูอนูภาคเริ่มต้นทันทีที่เข้าฉากสู้
-    for (let i = 0; i < 14; i += 1) {
+    for (let i = 0; i < 16; i += 1) {
       spawnStreak(i % 2 === 0 ? 'left' : 'right');
     }
 
@@ -111,23 +117,32 @@ function CourtClashCanvas({ barPct, isSuddenDeath, impactQueueRef }) {
       const clashX = (Math.max(0, Math.min(100, barPctRef.current)) / 100) * width;
       const isSudden = suddenRef.current;
 
-      // ยิงอนูภาคสีจากทั้ง 2 ฝั่งเข้ามาเรื่อยๆ แบบรัวๆ
+      // ยิงอนูภาคสีทั้ง 2 ฝั่งเข้ามาปะทะกันตลอดเวลา
       const spawnPerFrame = isSudden ? 3 : 2;
       for (let i = 0; i < spawnPerFrame; i += 1) {
-        if (streaks.length < 75) {
-          spawnStreak(Math.random() < 0.5 ? 'left' : 'right');
+        if (streaks.length < 85) {
+          spawnStreak(i % 2 === 0 ? 'left' : 'right', 1);
         }
       }
 
-      // เช็กคิวแรงกระแทกจากการคลิกของทั้ง 2 ฝ่าย
+      // ประมวลผลแรงกระแทกของทั้งโจทก์และจำเลย
       if (impactQueueRef.current && impactQueueRef.current.length > 0) {
         while (impactQueueRef.current.length > 0) {
           const hit = impactQueueRef.current.shift();
-          spawnBurst(clashX, isSudden ? 16 : 11, hit?.dir || 0);
+          const side = hit?.side || 'both';
+          if (side === 'left' || side === 'both') {
+            spawnStreak('left', 2);
+            spawnStreak('left', 1.6);
+          }
+          if (side === 'right' || side === 'both') {
+            spawnStreak('right', 2);
+            spawnStreak('right', 1.6);
+          }
+          spawnBurst(clashX, side === 'both' ? 18 : 12, side);
         }
       }
 
-      // วาดเส้นแสงอนูภาคที่วิ่งพุ่งเข้าจุดปะทะ
+      // วาดเส้นแสงอนูภาคที่วิ่งพุ่งเข้าชนจุดปะทะ
       for (let i = streaks.length - 1; i >= 0; i -= 1) {
         const p = streaks[i];
         p.x += p.vx;
@@ -137,8 +152,8 @@ function CourtClashCanvas({ barPct, isSuddenDeath, impactQueueRef }) {
           (p.side === 'right' && p.x <= clashX + 4);
 
         if (hitClash) {
-          if (sparks.length < 70 && Math.random() < 0.45) {
-            spawnBurst(clashX, 2, p.side === 'left' ? 0.6 : -0.6);
+          if (sparks.length < 80 && Math.random() < 0.5) {
+            spawnBurst(clashX, 2, p.side);
           }
           streaks.splice(i, 1);
           continue;
@@ -164,21 +179,20 @@ function CourtClashCanvas({ barPct, isSuddenDeath, impactQueueRef }) {
         ctx.lineTo(tailX, p.y);
         ctx.stroke();
 
-        // หัวอนูภาคเรืองแสง
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.thickness * 0.75, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.thickness * 0.72, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
-      // วาดสะเก็ดกระแทกแตกกระจายตรงรอยต่อ
+      // วาดสะเก็ดกระแทกแตกกระจายออกทั้ง 2 ฝั่ง
       for (let i = sparks.length - 1; i >= 0; i -= 1) {
         const s = sparks[i];
         s.x += s.vx;
         s.y += s.vy;
-        s.vx *= 0.94;
-        s.vy *= 0.94;
+        s.vx *= 0.93;
+        s.vy *= 0.93;
         s.life -= s.decay;
 
         if (s.life <= 0) {
@@ -218,14 +232,15 @@ export default function CourtDuelModal({
   const [readySubmitting, setReadySubmitting] = useState(false);
   const [displayRemainingMs, setDisplayRemainingMs] = useState(0);
   const [sparks, setSparks] = useState([]);
-  const [clashImpact, setClashImpact] = useState({ seq: 0, dir: 0 });
+  // side: 'left' (โจทก์ตี) | 'right' (จำเลยตี) | 'both' (ปะทะสวนกันพร้อมกัน!)
+  const [clashImpact, setClashImpact] = useState({ seq: 0, side: 'both', dir: 0 });
 
   const pendingTapsRef = useRef(0);
   const lastSyncLocalMsRef = useRef(Date.now());
   const baseRemainingRef = useRef(0);
   const celebratedMatchIdRef = useRef('');
   const impactQueueRef = useRef([]);
-  const prevBarRef = useRef(50);
+  const prevClicksRef = useRef({ p: 0, d: 0 });
 
   const isOpen = Boolean(match && match.matchId);
   const status = match?.status || 'READY_WAIT';
@@ -234,15 +249,16 @@ export default function CourtDuelModal({
   const mySide = isPlaintiff ? match?.plaintiff : isDefendant ? match?.defendant : null;
   const isLockedOpen = isOpen && status !== 'FINISHED';
 
-  const triggerClashImpact = useCallback((dir = 0) => {
-    impactQueueRef.current.push({ dir });
-    if (impactQueueRef.current.length > 10) {
-      impactQueueRef.current.splice(0, impactQueueRef.current.length - 10);
+  const triggerClashImpact = useCallback((side = 'both') => {
+    const dir = side === 'left' ? 1 : side === 'right' ? -1 : 0;
+    impactQueueRef.current.push({ side });
+    if (impactQueueRef.current.length > 14) {
+      impactQueueRef.current.splice(0, impactQueueRef.current.length - 14);
     }
-    setClashImpact((prev) => ({ seq: prev.seq + 1, dir }));
+    setClashImpact((prev) => ({ seq: prev.seq + 1, side, dir }));
   }, []);
 
-  // ซิงก์ตัวนับเวลาลื่นๆ ระหว่างรอแพ็กเก็ตจากเซิร์ฟเวอร์
+  // ซิงก์ตัวนับเวลาลื่นๆ
   useEffect(() => {
     if (!match) return;
     baseRemainingRef.current = Math.max(0, Number(match.remainingMs || 0));
@@ -250,16 +266,23 @@ export default function CourtDuelModal({
     setDisplayRemainingMs(baseRemainingRef.current);
   }, [match?.matchId, match?.status, match?.remainingMs, match?.serverNowMs]);
 
-  // ตรวจจับแรงดันจากเซิร์ฟเวอร์ (เช่น ฝั่งตรงข้ามหรือบอสกดสวนมา) เพื่อเล่นเอฟเฟคกระแทก
+  // ⚔️ จับยอดคลิกของ "ทั้งสองฝั่ง" แยกกัน เพื่อกระแทกสวนกันไปมาแม้แถบจะยื้ออยู่กับที่!
   useEffect(() => {
     if (!match || status !== 'FIGHTING') return;
-    const nextBar = Number(match.bar ?? 50);
-    const diff = nextBar - prevBarRef.current;
-    if (Math.abs(diff) >= 1.5) {
-      triggerClashImpact(diff > 0 ? 1 : -1);
+    const pClicks = Number(match.plaintiff?.clicks || 0);
+    const dClicks = Number(match.defendant?.clicks || 0);
+    const pHit = pClicks > prevClicksRef.current.p;
+    const dHit = dClicks > prevClicksRef.current.d;
+    prevClicksRef.current = { p: pClicks, d: dClicks };
+
+    if (pHit && dHit) {
+      triggerClashImpact('both');
+    } else if (pHit) {
+      triggerClashImpact('left');
+    } else if (dHit) {
+      triggerClashImpact('right');
     }
-    prevBarRef.current = nextBar;
-  }, [match?.bar, status, triggerClashImpact]);
+  }, [match?.plaintiff?.clicks, match?.defendant?.clicks, status, triggerClashImpact]);
 
   useEffect(() => {
     if (!isOpen || status === 'FINISHED') return undefined;
@@ -283,11 +306,11 @@ export default function CourtDuelModal({
     return () => window.removeEventListener('keydown', blockEsc, true);
   }, [isLockedOpen]);
 
-  // ล้างคิวคลิกเมื่อเปลี่ยนห้องหรือจบเกม
+  // รีเซ็ตตัวนับเมื่อเปลี่ยนห้องหรือจบเกม
   useEffect(() => {
     if (status !== 'FIGHTING') {
       pendingTapsRef.current = 0;
-      prevBarRef.current = 50;
+      prevClicksRef.current = { p: 0, d: 0 };
     }
   }, [status, match?.matchId]);
 
@@ -339,7 +362,7 @@ export default function CourtDuelModal({
       if (status !== 'FIGHTING') return;
       pendingTapsRef.current = Math.min(16, pendingTapsRef.current + 1);
       spawnSpark(xPct, yPct);
-      triggerClashImpact(isPlaintiff ? 1 : -1);
+      triggerClashImpact(isPlaintiff ? 'left' : 'right');
     },
     [status, spawnSpark, triggerClashImpact, isPlaintiff]
   );
@@ -406,7 +429,6 @@ export default function CourtDuelModal({
     }
   }
 
-  // เลือกแบนเนอร์เดียวใส่ในช่องจองความสูงคงที่ (ไม่ให้หน้าต่างกระตุกขึ้นลง)
   let bannerKey = 'idle';
   let bannerType = 'idle-tip';
   let bannerText =
@@ -430,7 +452,20 @@ export default function CourtDuelModal({
     bannerText = match.botSkillBanner;
   }
 
-  const impactKickX = clashImpact.dir !== 0 ? clashImpact.dir * 4.5 : 0;
+  // แรงสั่นกระแทกสวนกันทั้งซ้าย-ขวา (ถ้าชนกันพร้อมกันให้สั่นกลับไปกลับมารุนแรงขึ้น)
+  const trackKickFrames =
+    clashImpact.side === 'left'
+      ? [5.5, -2.5, 0]
+      : clashImpact.side === 'right'
+        ? [-5.5, 2.5, 0]
+        : [-6, 6, -3, 0];
+
+  const pinRotateFrames =
+    clashImpact.side === 'left'
+      ? [16, -6, 0]
+      : clashImpact.side === 'right'
+        ? [-16, 6, 0]
+        : [-18, 18, 0];
 
   return createPortal(
     <div className="court-duel-overlay" role="dialog" aria-modal="true" aria-label="การดวลชั้นศาลคาเฟ่">
@@ -440,6 +475,25 @@ export default function CourtDuelModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 360, damping: 28 }}
       >
+        {/* ✨ เลเยอร์เอฟเฟคพื้นหลัง 2 ฝั่งพาสเทล (ขยับเขตตาม barPct + เส้นพลังงานวิ่งสวนกัน + แฟลชกระแทก) */}
+        <div
+          className={`court-modal-bg-fx ${status === 'FIGHTING' ? 'is-fighting' : ''} ${
+            isSuddenDeath ? 'is-sudden' : ''
+          }`}
+          aria-hidden="true"
+        >
+          <div className="court-bg-aura left" style={{ width: `${Math.max(20, barPct)}%` }} />
+          <div className="court-bg-aura right" style={{ width: `${Math.max(20, 100 - barPct)}%` }} />
+          <div className="court-bg-streams left" />
+          <div className="court-bg-streams right" />
+          {status === 'FIGHTING' && clashImpact.seq > 0 && (
+            <div
+              key={`bg-hit-${clashImpact.seq}`}
+              className={`court-bg-clash-pulse hit-${clashImpact.side}`}
+            />
+          )}
+        </div>
+
         {/* แถบหัวหน้าต่างศาล */}
         <div className="court-duel-header">
           <span className="court-duel-badge">
@@ -522,7 +576,7 @@ export default function CourtDuelModal({
           </div>
         </div>
 
-        {/* ช่องแบนเนอร์ความสูงคงที่ (ไม่ขยับเลย์เอาต์หน้าต่างตอนเปลี่ยนข้อความ) */}
+        {/* ช่องแบนเนอร์ความสูงคงที่ */}
         <div className="court-alert-slot">
           <AnimatePresence mode="wait">
             <motion.div
@@ -600,16 +654,15 @@ export default function CourtDuelModal({
             </div>
           )}
 
-          {/* 3. ขั้นรัวคลิกดันสี + อนูภาคสีวิ่งเร็วๆ + เอฟเฟคกระแทก */}
+          {/* 3. ขั้นรัวคลิกดันสี (บู้กันสองฝั่ง + กระแทกไปมา) */}
           {status === 'FIGHTING' && (
             <div className="court-arena-wrap">
               <div className="court-tug-track-shell">
                 <motion.div
                   key={`track-hit-${clashImpact.seq}`}
                   className="court-tug-track"
-                  initial={clashImpact.seq > 0 ? { x: impactKickX, scaleY: 1.03 } : false}
-                  animate={{ x: 0, scaleY: 1 }}
-                  transition={{ type: 'spring', stiffness: 720, damping: 24, mass: 0.45 }}
+                  animate={clashImpact.seq > 0 ? { x: trackKickFrames, scaleY: [1.04, 0.98, 1] } : undefined}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
                 >
                   <motion.div
                     className="court-tug-plaintiff-fill"
@@ -617,7 +670,6 @@ export default function CourtDuelModal({
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                   />
 
-                  {/* อนูภาคสีพาสเทลพุ่งเข้าหากันรัวๆ 60fps */}
                   <CourtClashCanvas
                     barPct={barPct}
                     isSuddenDeath={isSuddenDeath}
@@ -625,16 +677,13 @@ export default function CourtDuelModal({
                   />
 
                   <div className="court-tug-mid-mark" />
-
-                  {/* เส้นแสงรอยต่อปะทะ */}
                   <div className="court-clash-seam" style={{ left: `${barPct}%` }} />
 
-                  {/* วงแหวนและแสงวาบกระแทกทุกคลิก */}
                   {clashImpact.seq > 0 && (
                     <>
                       <span
                         key={`ring-${clashImpact.seq}`}
-                        className="court-clash-shockwave"
+                        className={`court-clash-shockwave hit-${clashImpact.side}`}
                         style={{ left: `${barPct}%` }}
                       />
                       <span
@@ -645,14 +694,16 @@ export default function CourtDuelModal({
                     </>
                   )}
 
-                  {/* ตราชั่งตรงจุดปะทะ (เด้งกระแทกเบาๆ) */}
                   <motion.div
                     key={`pin-${clashImpact.seq}`}
                     className="court-tug-clash-pin"
                     style={{ left: `${barPct}%` }}
-                    initial={clashImpact.seq > 0 ? { scale: 1.28, rotate: clashImpact.dir * 12 } : false}
-                    animate={{ scale: 1, rotate: 0 }}
-                    transition={{ type: 'spring', stiffness: 620, damping: 20 }}
+                    animate={
+                      clashImpact.seq > 0
+                        ? { scale: [1.34, 0.94, 1], rotate: pinRotateFrames }
+                        : undefined
+                    }
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
                   >
                     ⚖️
                   </motion.div>
@@ -664,7 +715,6 @@ export default function CourtDuelModal({
                 </motion.div>
               </div>
 
-              {/* พื้นที่สแปมคลิก: กรอบนอกตรึงนิ่งสนิทไม่ขยับหนีนิ้ว */}
               <button
                 type="button"
                 className={`court-spam-pad ${isPlaintiff ? 'for-plaintiff' : 'for-defendant'}`}
