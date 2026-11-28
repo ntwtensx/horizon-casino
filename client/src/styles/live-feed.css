@@ -1,0 +1,279 @@
+/* ================= Horizon Casino: Real-Time SSE Live Badge & Toast Stack ================= */
+
+/* 🟢 ป้ายสถานะ LIVE บนแถบบนมินิ */
+.live-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-status-pill.is-live {
+  background: linear-gradient(135deg, #ebfaf0 0%, #d8f5e3 100%);
+  color: #1f7342;
+  border: 1px solid #96d4ae;
+}
+
+.live-status-pill.is-connecting,
+.live-status-pill.is-reconnecting {
+  background: #fff6e3;
+  color: #9e6612;
+  border: 1px solid #e8c782;
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #27ae60;
+  box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.6);
+  animation: livePulse 1.8s ease-out infinite;
+}
+
+.live-status-pill.is-connecting .live-dot,
+.live-status-pill.is-reconnecting .live-dot {
+  background: #e3a73b;
+  animation: none;
+}
+
+@keyframes livePulse {
+  0% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.65); }
+  70% { box-shadow: 0 0 0 6px rgba(39, 174, 96, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0); }
+}
+
+/* 📣 กองป้ายแจ้งเตือนสด (ลอยเหนือเวทีหลัก แต่อยู่ใต้ Drawer และ Modal) */
+.live-toast-stack {
+  position: fixed;
+  top: 56px;
+  right: 12px;
+  z-index: 80;
+  width: min(350px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.live-toast-card {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 17px;
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 14px 32px -10px rgba(74, 53, 49, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  border: 1.5px solid #e3d0bc;
+  background: rgba(255, 253, 249, 0.95);
+  color: #4a3531;
+  overflow: hidden;
+}
+
+/* เงินเข้าส่วนตัว */
+.live-toast-card.kind-money-in {
+  background: linear-gradient(138deg, rgba(243, 253, 246, 0.97) 0%, rgba(220, 245, 229, 0.97) 100%);
+  border-color: #7cc497;
+  box-shadow: 0 14px 30px -8px rgba(56, 152, 95, 0.34);
+}
+
+/* เงินหายส่วนตัว */
+.live-toast-card.kind-money-out {
+  background: linear-gradient(138deg, rgba(255, 245, 247, 0.97) 0%, rgba(252, 218, 226, 0.97) 100%);
+  border-color: #e07b90;
+  box-shadow: 0 14px 30px -8px rgba(196, 68, 92, 0.34);
+}
+
+/* ข่าวสดทั่วไปในร้าน / บอทปลุกเว็บ */
+.live-toast-card.kind-global-win {
+  background: linear-gradient(138deg, rgba(255, 252, 242, 0.96) 0%, rgba(253, 238, 198, 0.96) 100%);
+  border-color: #e3b24c;
+}
+
+.live-toast-card.kind-global-bad {
+  background: linear-gradient(138deg, rgba(255, 248, 249, 0.96) 0%, rgba(248, 227, 233, 0.96) 100%);
+  border-color: #e09da8;
+}
+
+.live-toast-card.kind-global-info {
+  background: linear-gradient(138deg, rgba(246, 248, 255, 0.96) 0%, rgba(232, 239, 255, 0.96) 100%);
+  border-color: #a9c2f0;
+}
+
+.live-toast-avatar-wrap {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+.live-toast-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #fffdf9;
+  box-shadow: 0 2px 6px rgba(74, 53, 49, 0.16);
+}
+
+.live-toast-emoji-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fffdf9;
+  border: 1px solid #e3d0bc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62rem;
+  line-height: 1;
+}
+
+.live-toast-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.live-toast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.live-toast-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.kind-money-in .live-toast-tag {
+  background: #23864d;
+  color: #ffffff;
+}
+
+.kind-money-out .live-toast-tag {
+  background: #c5344d;
+  color: #ffffff;
+}
+
+.kind-global-win .live-toast-tag {
+  background: rgba(186, 122, 14, 0.16);
+  color: #7a4b06;
+}
+
+.kind-global-bad .live-toast-tag {
+  background: rgba(184, 58, 78, 0.14);
+  color: #962639;
+}
+
+.kind-global-info .live-toast-tag {
+  background: rgba(58, 96, 178, 0.14);
+  color: #2b4a8c;
+}
+
+.live-toast-amount {
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.live-toast-amount.pos { color: #1c7641; }
+.live-toast-amount.neg { color: #be2b44; }
+.live-toast-amount.zero { color: #7a645d; }
+
+.live-toast-title {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #3f2b27;
+  line-height: 1.32;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.live-toast-sub {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: #6b544d;
+  line-height: 1.35;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.live-toast-close {
+  border: none;
+  background: rgba(74, 53, 49, 0.08);
+  color: #6e554d;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease;
+}
+
+.live-toast-close:hover {
+  background: rgba(74, 53, 49, 0.16);
+}
+
+@media (max-width: 680px) {
+  .live-status-pill .live-status-text {
+    display: none;
+  }
+
+  .live-toast-stack {
+    top: 48px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(350px, calc(100vw - 16px));
+    gap: 6px;
+  }
+
+  .live-toast-card {
+    padding: 8px 10px;
+    border-radius: 15px;
+    gap: 8px;
+  }
+
+  .live-toast-avatar-wrap,
+  .live-toast-avatar {
+    width: 30px;
+    height: 30px;
+  }
+
+  .live-toast-title {
+    font-size: 0.72rem;
+  }
+
+  .live-toast-sub {
+    font-size: 0.64rem;
+  }
+}

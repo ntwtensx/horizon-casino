@@ -19,6 +19,7 @@ const {
   calculateDeposit,
   calculateWithdraw
 } = require('./utils/economy');
+const liveHub = require('./utils/liveHub');
 
 const router = express.Router();
 
@@ -263,7 +264,14 @@ const appendEq = (outcome, suffix) => {
 };
 
 // ==========================================
-// ⚙️ แกนกลางปั่นสล็อต (รันภายใต้ Spin Lock กัน Race Condition + รวมยอดเพื่อนไม่ทับกัน)
+// 📡 เส้นทางไลฟ์เรียลไทม์ SSE (GET /api/casino/stream)
+// ==========================================
+router.get('/stream', (req, res) => {
+  liveHub.addClient(req, res);
+});
+
+// ==========================================
+// ⚙️ แกนกลางปั่นสล็อต (รันภายใต้ Spin Lock + กระจายสัญญาณสด SSE ทันที)
 // ==========================================
 async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
   return runWithSpinLock(async () => {
@@ -295,10 +303,10 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       p.userId === userId ? { ...p, walletBalance: feeCalc.newWallet, bankBalance: feeCalc.newBank } : p
     );
 
-    // 🎰 2. สุ่มผลสล็อต 3 ช่อง (ส่ง spinMeta สำหรับ Soft Cooldown & อีเวนท์ย้อนเวลา)
+    // 🎰 2. สุ่มผลสล็อต 3 ช่อง
     const outcome = calculateSlotOutcome(feeCalc.newWallet, userId, adjustedRoster, worldState, spinMeta);
 
-    // 💸 3. คำนวณการเปลี่ยนยอด 2 บัญชี (รองรับ walletOnly, bankDirect, seizeBank และ extraBankDelta)
+    // 💸 3. คำนวณการเปลี่ยนยอด 2 บัญชี
     const balCalc = applyBalanceDelta({
       walletBalance: feeCalc.newWallet,
       bankBalance: feeCalc.newBank,
@@ -425,7 +433,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       }
     }
 
-    // 🧾 รวมคำสั่งแก้ไขยอดต่อเพื่อน 1 คนก่อนเขียนลง DB
+    // 🧾 รวมคำสั่งแก้ไขยอดต่อเพื่อน 1 คนก่อนเขียนลง DB + เก็บส่วนต่างและเหตุผลเพื่อแจ้งเตือนสด
     const affectedFriends = [];
     if (mutationsList.length > 0) {
       const rosterMap = new Map(roster.map((p) => [p.userId, p]));
@@ -437,9 +445,13 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
         let stateEntry = aggregatedMap.get(m.userId);
         if (!stateEntry) {
           const target = rosterMap.get(m.userId);
+          const initWallet = Number(target?.walletBalance || 0);
+          const initBank = clampBank(target?.bankBalance || 0);
           stateEntry = {
-            wallet: Number(target?.walletBalance || 0),
-            bank: clampBank(target?.bankBalance || 0),
+            initialWallet: initWallet,
+            initialBank: initBank,
+            wallet: initWallet,
+            bank: initBank,
             txs: []
           };
           aggregatedMap.set(m.userId, stateEntry);
@@ -497,10 +509,17 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
 
       const bulkOps = [];
       for (const [targetId, entry] of aggregatedMap.entries()) {
+        const wDiff = entry.wallet - entry.initialWallet;
+        const bDiff = entry.bank - entry.initialBank;
+        const primaryReason = entry.txs[entry.txs.length - 1]?.title || 'มีการเปลี่ยนแปลงยอดจากเพื่อนในคาเฟ่';
+
         affectedFriends.push({
           userId: targetId,
           newBalance: entry.wallet,
-          newBankBalance: entry.bank
+          newBankBalance: entry.bank,
+          walletDelta: wDiff,
+          bankDelta: bDiff,
+          reason: primaryReason
         });
 
         bulkOps.push({
@@ -526,6 +545,37 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       : [];
 
     const lastScratchAtIso = toIsoOrNull(updatedUser?.lastScratchAt) || spunAt.toISOString();
+    const updatedLandmarks = getWindowLandmarksStatus(worldState.landmarks, roster);
+
+    // 📡 กระจายสัญญาณสด SSE ให้ผู้เล่นทุกคนที่เปิดเว็บอยู่ทันที
+    liveHub.broadcast('SPIN_RESULT', {
+      actor: {
+        userId,
+        displayName: currentPlayer.displayName,
+        nickname: currentPlayer.nickname || '',
+        avatar: currentPlayer.avatar || DEFAULT_AVATAR,
+        accountType: currentPlayer.accountType || (isBot ? 'bot' : 'discord'),
+        walletBalance: updatedUser.walletBalance,
+        bankBalance: clampBank(updatedUser.bankBalance),
+        scratchCount: updatedUser.scratchCount,
+        lastScratchAt: lastScratchAtIso,
+        collectedStamps: cleanUserStamps
+      },
+      actorDelta: {
+        walletDelta: totalWalletDelta,
+        bankDelta: totalBankDelta
+      },
+      event: {
+        categoryHeader: outcome.categoryHeader || '',
+        headline: outcome.headline || '',
+        outcomeType: outcome.outcomeType || 'ZERO',
+        stampId: validStampId || null,
+        icon: outcome.slots?.[2]?.icon || outcome.slots?.[0]?.icon || '🎰'
+      },
+      affectedFriends,
+      landmarks: updatedLandmarks,
+      tipJar: worldState.cursedTipJar
+    });
 
     return {
       ok: true,
@@ -545,7 +595,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       collectedStamps: cleanUserStamps,
       transactions: [...(updatedUser.transactions || [])].reverse(),
       affectedFriends,
-      landmarks: getWindowLandmarksStatus(worldState.landmarks, roster),
+      landmarks: updatedLandmarks,
       tipJar: worldState.cursedTipJar,
       ...(botAutoDeposit ? { botAutoDeposit } : {})
     };
@@ -632,7 +682,8 @@ router.get('/init', async (req, res) => {
       landmarks: getWindowLandmarksStatus(worldState.landmarks, players),
       tipJar: worldState.cursedTipJar,
       depositFeePct: Math.round(DEPOSIT_FEE_RATE * 100),
-      stampCatalog: getMasterStampCatalog()
+      stampCatalog: getMasterStampCatalog(),
+      onlineCount: liveHub.getOnlineCount()
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -712,9 +763,12 @@ router.post('/register', async (req, res) => {
     recentHits.push(now);
     registerRateMap.set(clientIp, recentHits);
 
+    const formattedPlayer = formatPlayerDoc(createdDoc.toObject());
+    liveHub.broadcast('PLAYER_REGISTERED', { player: formattedPlayer });
+
     res.status(201).json({
       ok: true,
-      player: formatPlayerDoc(createdDoc.toObject())
+      player: formattedPlayer
     });
   } catch (err) {
     console.error('[Casino Web Register Error]:', err);
@@ -820,11 +874,20 @@ router.post('/bank/deposit', async (req, res) => {
       { new: true }
     ).lean();
 
+    const bankAfter = clampBank(updated.bankBalance);
+    liveHub.broadcast('BANK_UPDATE', {
+      userId,
+      walletBalance: updated.walletBalance,
+      bankBalance: bankAfter,
+      action: 'DEPOSIT',
+      amount: calc.amount
+    });
+
     res.status(200).json({
       ok: true,
       userId,
       walletBalance: updated.walletBalance,
-      bankBalance: clampBank(updated.bankBalance),
+      bankBalance: bankAfter,
       fee: calc.fee,
       credited: calc.credited,
       transactions: [...(updated.transactions || [])].reverse()
@@ -866,11 +929,20 @@ router.post('/bank/withdraw', async (req, res) => {
       { new: true }
     ).lean();
 
+    const bankAfter = clampBank(updated.bankBalance);
+    liveHub.broadcast('BANK_UPDATE', {
+      userId,
+      walletBalance: updated.walletBalance,
+      bankBalance: bankAfter,
+      action: 'WITHDRAW',
+      amount: calc.amount
+    });
+
     res.status(200).json({
       ok: true,
       userId,
       walletBalance: updated.walletBalance,
-      bankBalance: clampBank(updated.bankBalance),
+      bankBalance: bankAfter,
       withdrawn: calc.amount,
       transactions: [...(updated.transactions || [])].reverse()
     });

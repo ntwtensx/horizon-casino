@@ -1,12 +1,8 @@
-// server/events/brutalEvents.js
-// 🔥 ชุดอีเวนท์ดุดัน 30 แบบใหม่ (BR_13 – BR_42) + สารบัญแสตมป์หมวด CHAOS ทั้งหมด 42 ดวง (12 เดิม + 30 ใหม่)
-// รวมกับของเดิม 158 ดวง = 200 ดวงพอดิบพอดี!
 
 const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
-// หมวดแสตมป์ใหม่ที่ 6
-// หมวดแสตมป์ใหม่ที่ 6
+
 const CHAOS_CATEGORY_META = {
   id: 'CHAOS',
   label: 'ตลาดมืดคาเฟ่',
@@ -14,7 +10,7 @@ const CHAOS_CATEGORY_META = {
   icon: '🗝️'
 };
 
-// สารบัญแสตมป์หมวด CHAOS ครบทั้ง 42 ดวง (BR_01–BR_12 = เก็บตก 12 อีเวนท์โหดเดิม, BR_13–BR_42 = 30 อีเวนท์ใหม่)
+
 const BRUTAL_STAMPS = [
   // === 12 อีเวนท์โหดเดิมที่เพิ่งติดแสตมป์ (BR_01 – BR_12) ===
   ['BR_01', '🧰', 'บิลค่าบำรุงรักษาแลนด์มาร์ก', 'ถือหุ้นโต๊ะสวยก็มีภาระ จ่ายค่าเช็ดกระจกและภาษีที่ดินริมหน้าต่าง', 'tax'],
@@ -71,11 +67,6 @@ const BRUTAL_STAMPS = [
 
 const netWorthOf = (p) => Number(p?.walletBalance || 0) + Math.max(0, Number(p?.bankBalance || 0));
 
-/**
- * 🔥 เครื่องยนต์สุ่ม 30 อีเวนท์ดุดันใหม่ (BR_13 – BR_42)
- * - รองรับ Soft Cooldown: ถ้าผู้เล่นเพิ่งซวยติดกัน >= 2 รอบ จะช่วยตัดอีเวนท์ที่หักผู้เล่นฝ่ายเดียวออก
- * - รองรับ Discovery Boost: เพิ่มโอกาสเล็กน้อยให้สุ่มเจอแสตมป์ที่ยังไม่มีในสมุด
- */
 function generateBrutalChaosEvent({
   startBal,
   startBank,
@@ -109,7 +100,7 @@ function generateBrutalChaosEvent({
   const ownedSet = new Set(Array.isArray(spinMeta.ownedStampIds) ? spinMeta.ownedStampIds : []);
   const badStreak = Number(spinMeta.recentBadStreak || 0);
 
-  // รายชื่อ 30 อีเวนท์ใหม่พร้อมแท็กความโหดต่อตัวผู้เล่น (pureBad = true จะถูกพักเมื่อติด Bad Streak >= 2)
+
   const ALL_NEW_IDS = [
     { id: 'BR_13', pureBad: false, needOthers: 2 },
     { id: 'BR_14', pureBad: false, needOthers: 2 },
@@ -147,7 +138,7 @@ function generateBrutalChaosEvent({
     (e) => otherPlayers.length >= e.needOthers && (badStreak < 2 || !e.pureBad)
   );
 
-  // เพิ่มน้ำหนักสุ่มเล็กน้อย (+1 ใบ) สำหรับแสตมป์ที่ผู้เล่นยังไม่มีในสมุด
+
   const weightedBag = [];
   (eligible.length > 0 ? eligible : ALL_NEW_IDS).forEach((e) => {
     weightedBag.push(e.id);
@@ -167,7 +158,7 @@ function generateBrutalChaosEvent({
     const myOld = startBal;
     const sOld = Number(sultan.walletBalance || 0);
     const bOld = Number(beggar.walletBalance || 0);
-    const netDelta = sOld - myOld; // คุณได้กระเป๋าสุลต่าน, สุลต่านได้กระเป๋ายาจก, ยาจกได้กระเป๋าคุณ
+    const netDelta = sOld - myOld; 
 
     return pack(
       netDelta >= 0 ? 'MIRACLE' : 'DIVIDER',

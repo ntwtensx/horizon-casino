@@ -24,6 +24,7 @@ import {
 import './styles/bank.css';
 import './styles/theme-fx.css';
 import './styles/spin-tracker.css';
+import './styles/live-feed.css';
 import { casinoApi } from './api';
 import { fireOutcomeEffect, fireStampUnlockBurst } from './utils/celebrationEffects';
 import {
@@ -32,8 +33,10 @@ import {
   getUnixSeconds,
   useNowTick
 } from './utils/timeFormat';
+import { useCasinoLive } from './hooks/useCasinoLive';
 import CafeParticles from './components/CafeParticles.jsx';
 import TopFloatingDeck from './components/TopFloatingDeck.jsx';
+import LiveToastStack from './components/LiveToastStack.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import SlotMachine from './components/SlotMachine.jsx';
 import EventDisplay from './components/EventDisplay.jsx';
@@ -112,12 +115,50 @@ export default function App() {
   const [isBrandNewStamp, setIsBrandNewStamp] = useState(false);
   const [spinError, setSpinError] = useState('');
   const [floatingDelta, setFloatingDelta] = useState(null);
+  const [liveToasts, setLiveToasts] = useState([]);
 
   const timersRef = useRef([]);
+  const toastTimersRef = useRef(new Map());
   const spinPhaseRef = useRef('IDLE');
+  const activePlayerRef = useRef(null);
   const flippedRef = useRef([false, false, false]);
   const revealDoneRef = useRef(false);
   const pendingPayloadRef = useRef(null);
+  const lastExternalSelfTouchMsRef = useRef(0);
+  const ownSpinStartedAtMsRef = useRef(0);
+
+  useEffect(() => {
+    activePlayerRef.current = activePlayer;
+  }, [activePlayer]);
+
+  const dismissToast = useCallback((id) => {
+    const tid = toastTimersRef.current.get(id);
+    if (tid) {
+      clearTimeout(tid);
+      toastTimersRef.current.delete(id);
+    }
+    setLiveToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushLiveToast = useCallback(
+    (toastObj, durationMs = 5600) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const entry = { id, ...toastObj };
+      setLiveToasts((prev) => [entry, ...prev].slice(0, 3));
+      const tid = setTimeout(() => {
+        toastTimersRef.current.delete(id);
+        setLiveToasts((prev) => prev.filter((t) => t.id !== id));
+      }, durationMs);
+      toastTimersRef.current.set(id, tid);
+    },
+    []
+  );
+
+  const triggerFloatingDelta = useCallback((deltaValue) => {
+    if (!deltaValue) return;
+    setFloatingDelta({ id: Date.now() + Math.random(), value: deltaValue });
+    timersRef.current.push(setTimeout(() => setFloatingDelta(null), 1900));
+  }, []);
 
   const closeAllDrawers = useCallback(() => {
     setMenuOpen(false);
@@ -144,25 +185,233 @@ export default function App() {
     timersRef.current = [];
   }, []);
 
-  const loadCasinoData = useCallback(async () => {
-    setLoadingInit(true);
+  const loadCasinoData = useCallback(async (opts = {}) => {
+    const silent = Boolean(opts?.silent);
+    if (!silent) setLoadingInit(true);
     const data = await casinoApi.init();
-    setLoadingInit(false);
+    if (!silent) setLoadingInit(false);
     if (data.ok) {
-      setPlayers(data.players || []);
+      const nextPlayers = data.players || [];
+      setPlayers(nextPlayers);
       if (Array.isArray(data.landmarks) && data.landmarks.length === 5) {
         setLandmarks(data.landmarks);
       }
       if (typeof data.tipJar === 'number') setTipJar(data.tipJar);
       if (typeof data.depositFeePct === 'number') setDepositFeePct(data.depositFeePct);
       if (data.stampCatalog) setStampCatalog(data.stampCatalog);
+
+      // ซิงก์ยอดผู้เล่นที่ล็อกอินอยู่ให้ตรงกับฐานข้อมูลเมื่อรีเฟรชหรือต่อสายกลับ (เฉพาะตอนไม่ได้กำลังปั่น)
+      const myId = activePlayerRef.current?.userId;
+      const busyNow = spinPhaseRef.current === 'SPINNING' || spinPhaseRef.current === 'MENU_SHOW';
+      if (myId && !busyNow) {
+        const freshMe = nextPlayers.find((p) => p.userId === myId);
+        if (freshMe) {
+          setActivePlayer((curr) => (curr && curr.userId === myId ? { ...curr, ...freshMe } : curr));
+        }
+      }
     }
   }, []);
 
   useEffect(() => {
     loadCasinoData();
-    return () => clearTimers();
+    return () => {
+      clearTimers();
+      toastTimersRef.current.forEach((tid) => clearTimeout(tid));
+      toastTimersRef.current.clear();
+    };
   }, [loadCasinoData, clearTimers]);
+
+  // 📡 จัดการสัญญาณไลฟ์เรียลไทม์จากเซิร์ฟเวอร์ (SSE)
+  const handleLiveEvent = useCallback(
+    (payload) => {
+      if (!payload || !payload.type) return;
+      const myPlayer = activePlayerRef.current;
+      const myId = myPlayer?.userId || '';
+      const isCurrentlyBusy =
+        spinPhaseRef.current === 'SPINNING' || spinPhaseRef.current === 'MENU_SHOW';
+
+      // 1. สมาชิกใหม่สมัครเข้าคาเฟ่
+      if (payload.type === 'PLAYER_REGISTERED' && payload.player) {
+        const np = payload.player;
+        setPlayers((prev) => {
+          if (prev.some((p) => p.userId === np.userId)) return prev;
+          return [...prev, np].sort((a, b) => a.displayName.localeCompare(b.displayName, 'th'));
+        });
+        if (np.userId !== myId) {
+          pushLiveToast({
+            kind: 'global-info',
+            tag: 'สมาชิกใหม่',
+            avatar: np.avatar,
+            emoji: '✨',
+            title: `${np.displayName} เข้าร่วมคาเฟ่แล้ว!`,
+            sub: 'ยินดีต้อนรับสู่ Horizon Casino ค่ะ'
+          });
+        }
+        return;
+      }
+
+      // 2. มีคนฝาก / ถอนเงินธนาคาร
+      if (payload.type === 'BANK_UPDATE' && payload.userId) {
+        setPlayers((prev) =>
+          prev.map((p) =>
+            p.userId === payload.userId
+              ? { ...p, walletBalance: payload.walletBalance, bankBalance: payload.bankBalance }
+              : p
+          )
+        );
+        if (payload.userId === myId && !isCurrentlyBusy) {
+          setActivePlayer((curr) =>
+            curr && curr.userId === myId
+              ? { ...curr, walletBalance: payload.walletBalance, bankBalance: payload.bankBalance }
+              : curr
+          );
+        }
+        return;
+      }
+
+      // 3. มีคนปั่นสล็อต (ทั้งผู้เล่นอื่น, น้องคอร์นจ๊อบ หรือตัวเราเองจากอีกอุปกรณ์)
+      if (payload.type === 'SPIN_RESULT' && payload.actor) {
+        const { actor, actorDelta, event, affectedFriends = [], landmarks: nextLms, tipJar: nextJar } = payload;
+        const isMyOwnSpin = Boolean(myId && actor.userId === myId);
+
+        // 🔒 กันสปอยล์ 100%: ถ้าเป็นรอบที่เรากำลังหมุน/พลิกการ์ดอยู่ในแท็บนี้ ให้ข้ามการอัปเดตของ SSE ไปก่อน
+        if (isMyOwnSpin && isCurrentlyBusy) {
+          return;
+        }
+
+        const friendMap = new Map(affectedFriends.map((f) => [f.userId, f]));
+
+        // อัปเดตตารางผู้เล่นทั้งหมดใน Leaderboard ทันที
+        setPlayers((prev) => {
+          let actorFound = false;
+          const updated = prev.map((p) => {
+            if (p.userId === actor.userId) {
+              actorFound = true;
+              return {
+                ...p,
+                walletBalance: actor.walletBalance,
+                bankBalance: actor.bankBalance,
+                scratchCount: actor.scratchCount,
+                lastScratchAt: actor.lastScratchAt,
+                collectedStamps: actor.collectedStamps || p.collectedStamps
+              };
+            }
+            if (friendMap.has(p.userId)) {
+              const fm = friendMap.get(p.userId);
+              return {
+                ...p,
+                walletBalance: fm.newBalance,
+                bankBalance: typeof fm.newBankBalance === 'number' ? fm.newBankBalance : p.bankBalance || 0
+              };
+            }
+            return p;
+          });
+          if (!actorFound) {
+            updated.push({
+              ...actor,
+              username: actor.userId,
+              hasPin: true
+            });
+            updated.sort((a, b) => a.displayName.localeCompare(b.displayName, 'th'));
+          }
+          return updated;
+        });
+
+        // อัปเดตแลนด์มาร์ก 5 โซน + กระปุกหมูทันที
+        if (Array.isArray(nextLms) && nextLms.length === 5) setLandmarks(nextLms);
+        if (typeof nextJar === 'number') setTipJar(nextJar);
+
+        // กรณีเราเปิดคาเฟ่ไว้ 2 แท็บ แล้วอีกแท็บเป็นคนปั่น (แท็บนี้ว่างอยู่) -> ซิงก์ยอดเราให้ตรง
+        if (isMyOwnSpin && !isCurrentlyBusy) {
+          setActivePlayer((curr) =>
+            curr && curr.userId === myId
+              ? {
+                  ...curr,
+                  walletBalance: actor.walletBalance,
+                  bankBalance: actor.bankBalance,
+                  scratchCount: actor.scratchCount,
+                  lastScratchAt: actor.lastScratchAt,
+                  collectedStamps: actor.collectedStamps || curr.collectedStamps
+                }
+              : curr
+          );
+          return;
+        }
+
+        const actorShortName = actor.nickname?.trim() ? actor.nickname.trim() : actor.displayName;
+        const isBot = actor.accountType === 'bot';
+
+        // 💸 เช็กว่าอีเวนท์ของเพื่อนมากระทบ "เงินของเรา" หรือไม่!
+        const myImpact = myId ? friendMap.get(myId) : null;
+        if (myImpact) {
+          lastExternalSelfTouchMsRef.current = Date.now();
+          const totalDiff = Number(myImpact.walletDelta || 0) + Number(myImpact.bankDelta || 0);
+
+          setActivePlayer((curr) =>
+            curr && curr.userId === myId
+              ? {
+                  ...curr,
+                  walletBalance: myImpact.newBalance,
+                  bankBalance:
+                    typeof myImpact.newBankBalance === 'number'
+                      ? myImpact.newBankBalance
+                      : curr.bankBalance || 0
+                }
+              : curr
+          );
+
+          if (totalDiff !== 0) {
+            triggerFloatingDelta(totalDiff);
+          }
+
+          const isGain = totalDiff >= 0;
+          pushLiveToast(
+            {
+              kind: isGain ? 'money-in' : 'money-out',
+              tag: isGain ? 'เงินเข้า!' : 'เงินหาย!',
+              avatar: actor.avatar,
+              emoji: event?.icon || (isGain ? '💰' : '💸'),
+              amount: totalDiff,
+              isBot,
+              title: myImpact.reason || `${actorShortName} ส่งผลต่อบัญชีของคุณ`,
+              sub: `จากรอบปั่นของ ${actorShortName} • ยอดกระเป๋าใหม่ ${Number(myImpact.newBalance || 0).toLocaleString()} เหรียญ`
+            },
+            7200
+          );
+          return;
+        }
+
+        // 📣 ข่าวสดของร้าน: แสดงผลลัพธ์ของคนอื่น / น้องคอร์นจ๊อบแบบเรียลไทม์
+        const actorNet = Number(actorDelta?.walletDelta || 0) + Number(actorDelta?.bankDelta || 0);
+        const kind =
+          actorNet > 0 || ['JACKPOT', 'WIN', 'MIRACLE'].includes(event?.outcomeType)
+            ? 'global-win'
+            : actorNet < 0 || ['TAX', 'THEFT', 'DIVIDER'].includes(event?.outcomeType)
+              ? 'global-bad'
+              : 'global-info';
+
+        pushLiveToast(
+          {
+            kind,
+            tag: isBot ? 'น้องคอร์นจ๊อบโยกสด' : `${actorShortName} โยกสด`,
+            avatar: actor.avatar,
+            emoji: event?.icon || '🎰',
+            amount: actorNet,
+            isBot,
+            title: event?.headline || event?.categoryHeader || 'ปั่นสล็อตคาเฟ่',
+            sub: event?.categoryHeader || ''
+          },
+          5200
+        );
+      }
+    },
+    [pushLiveToast, triggerFloatingDelta]
+  );
+
+  const { liveStatus, onlineCount } = useCasinoLive({
+    onEvent: handleLiveEvent,
+    onReconnect: () => loadCasinoData({ silent: true })
+  });
 
   const maxNetWorth = useMemo(
     () =>
@@ -279,14 +528,19 @@ export default function App() {
       updateSpinPhase('REVEALED');
 
       const spunTimestamp = res.lastScratchAt || new Date().toISOString();
+      // ถ้ามีเพื่อนปั่นโดนเราระหว่างที่เรากำลังพลิกการ์ด อย่าเอายอดเก่าของรอบเรามาทับยอดใหม่จากเพื่อน
+      const hadNewerExternalTouch = lastExternalSelfTouchMsRef.current > ownSpinStartedAtMsRef.current;
 
       setActivePlayer((curr) =>
         curr
           ? {
               ...curr,
-              walletBalance: res.newBalance,
-              bankBalance:
-                typeof res.newBankBalance === 'number' ? res.newBankBalance : curr.bankBalance || 0,
+              walletBalance: hadNewerExternalTouch ? curr.walletBalance : res.newBalance,
+              bankBalance: hadNewerExternalTouch
+                ? curr.bankBalance
+                : typeof res.newBankBalance === 'number'
+                  ? res.newBankBalance
+                  : curr.bankBalance || 0,
               scratchCount: res.scratchCount,
               lastScratchAt: spunTimestamp,
               collectedStamps: res.collectedStamps || curr.collectedStamps
@@ -299,8 +553,7 @@ export default function App() {
         (typeof res.bankDelta === 'number' ? res.bankDelta : 0);
 
       if (combinedDelta !== 0) {
-        setFloatingDelta({ id: Date.now(), value: combinedDelta });
-        timersRef.current.push(setTimeout(() => setFloatingDelta(null), 1900));
+        triggerFloatingDelta(combinedDelta);
       }
 
       fireOutcomeEffect(res.outcome?.outcomeType, brandNew, res.outcome?.slots?.[0]?.icon || '');
@@ -320,9 +573,12 @@ export default function App() {
           if (p.userId === res.userId) {
             return {
               ...p,
-              walletBalance: res.newBalance,
-              bankBalance:
-                typeof res.newBankBalance === 'number' ? res.newBankBalance : p.bankBalance || 0,
+              walletBalance: hadNewerExternalTouch ? p.walletBalance : res.newBalance,
+              bankBalance: hadNewerExternalTouch
+                ? p.bankBalance
+                : typeof res.newBankBalance === 'number'
+                  ? res.newBankBalance
+                  : p.bankBalance || 0,
               scratchCount: res.scratchCount,
               lastScratchAt: spunTimestamp,
               collectedStamps: res.collectedStamps || p.collectedStamps
@@ -342,8 +598,12 @@ export default function App() {
 
       if (Array.isArray(res.landmarks) && res.landmarks.length === 5) setLandmarks(res.landmarks);
       if (typeof res.tipJar === 'number') setTipJar(res.tipJar);
+
+      if (hadNewerExternalTouch) {
+        loadCasinoData({ silent: true });
+      }
     },
-    [updateSpinPhase]
+    [updateSpinPhase, triggerFloatingDelta, loadCasinoData]
   );
 
   const handleFlipCard = useCallback(
@@ -376,6 +636,7 @@ export default function App() {
     revealDoneRef.current = false;
     pendingPayloadRef.current = null;
     flippedRef.current = [false, false, false];
+    ownSpinStartedAtMsRef.current = Date.now();
     closeAllDrawers();
 
     setSpinError('');
@@ -447,6 +708,7 @@ export default function App() {
   return (
     <>
       <CafeParticles mood={particleMood} landmarks={landmarks} />
+      <LiveToastStack toasts={liveToasts} onDismiss={dismissToast} />
 
       <div className="cafe-app">
         {/* 1. แถบบนมินิเปิดตัวจากขอบบน */}
@@ -489,6 +751,20 @@ export default function App() {
             </button>
 
             <div className="mini-right-group">
+              {/* 🟢 ป้ายสถานะไลฟ์เรียลไทม์ + จำนวนคนออนไลน์ */}
+              <span
+                className={`live-status-pill is-${liveStatus}`}
+                title={
+                  liveStatus === 'live'
+                    ? `เชื่อมต่อไลฟ์เรียลไทม์แล้ว • ออนไลน์ในร้าน ${onlineCount} คน`
+                    : 'กำลังเชื่อมต่อสัญญาณไลฟ์เรียลไทม์...'
+                }
+              >
+                <span className="live-dot" aria-hidden="true" />
+                <span className="live-status-text">{liveStatus === 'live' ? 'LIVE' : 'ซิงก์'}</span>
+                <span>{onlineCount}</span>
+              </span>
+
               {activePlayer && (
                 <>
                   <button
@@ -574,7 +850,7 @@ export default function App() {
             onSelectLandmark={handleSelectLandmark}
             onCloseDrawers={closeAllDrawers}
             onOpenStampBook={() => openStampModal('ALL')}
-            onRefreshPlayers={loadCasinoData}
+            onRefreshPlayers={() => loadCasinoData()}
           />
         </EntranceBlock>
 
@@ -800,7 +1076,7 @@ export default function App() {
           players={players}
           activePlayer={activePlayer}
           onClose={() => setAuthModalOpen(false)}
-          onRefreshPlayers={loadCasinoData}
+          onRefreshPlayers={() => loadCasinoData()}
           onAuthenticated={handleAuthenticated}
         />
 
