@@ -1,7 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useTransform, animate } from 'framer-motion';
+import { Clock, Hash, Activity } from 'lucide-react';
+import '../styles/spin-tracker.css';
 import { createCafeAudio } from '../utils/cafeAudio';
 import { FOIL_TONES, resolveMenuCardTone, resolveSlotCardTone } from '../utils/eventTones';
+import {
+  formatRelativeThai,
+  formatThaiClock,
+  formatThaiDateTime,
+  getUnixSeconds,
+  useNowTick
+} from '../utils/timeFormat';
+import { ICON_BASE } from './MotionPrimitives.jsx';
 
 const MENU_TITLES = ['☕ เครื่องดื่ม', '✨ ท็อปปิ้ง', '🍰 ขนม'];
 const EVENT_TITLES = ['ช่อง 1 • จุดเริ่ม', 'ช่อง 2 • พลิกผัน', 'ช่อง 3 • ชะตา'];
@@ -44,12 +54,17 @@ export default function SlotMachine({
   outcomeType,
   soundEnabled,
   disabled,
+  lastSpinAt = null,
+  latestGlobalSpin = null,
   onPullLever,
   onFlipCard
 }) {
   const [spinTick, setSpinTick] = useState(0);
   const [isDraggingLever, setIsDraggingLever] = useState(false);
   const [slotBursts, setSlotBursts] = useState([null, null, null]);
+  const [showUnixMode, setShowUnixMode] = useState(false);
+
+  const nowMs = useNowTick(15000);
 
   const audioRef = useRef(null);
   const prevMenuCountRef = useRef(0);
@@ -74,6 +89,9 @@ export default function SlotMachine({
     Array.isArray(cafeMenuItems) && cafeMenuItems.length === 3 ? cafeMenuItems : IDLE_MENU_SLOTS;
   const eventList =
     Array.isArray(slots) && slots.length === 3 ? slots : FALLBACK_EVENT_SLOTS;
+
+  const myUnixTs = getUnixSeconds(lastSpinAt);
+  const globalUnixTs = getUnixSeconds(latestGlobalSpin?.at);
 
   useEffect(() => {
     const endSwipe = () => {
@@ -236,6 +254,57 @@ export default function SlotMachine({
             transition={{ duration: 0.35, ease: 'easeOut' }}
           />
         </div>
+
+        {/* ⏱️ แถบติดตามไทม์สแตมป์การโยกสล็อตล่าสุด (แตะเพื่อสลับ เวลาไทย ⇄ Unix TS) */}
+        <div className="spin-tracker-bar">
+          <button
+            type="button"
+            className={`spin-ts-pill ${showUnixMode && myUnixTs ? 'is-unix' : ''}`}
+            onClick={() => setShowUnixMode((v) => !v)}
+            title={
+              myUnixTs
+                ? `ปั่นล่าสุดของคุณ: ${formatThaiDateTime(lastSpinAt)} | Unix: ${myUnixTs} (แตะเพื่อสลับรูปแบบ)`
+                : 'ยังไม่มีประวัติการปั่นสล็อตของคุณ'
+            }
+          >
+            {showUnixMode && myUnixTs ? (
+              <>
+                <Hash {...ICON_BASE} size={11} />
+                <span className="spin-ts-code">{myUnixTs}</span>
+                <span className="spin-ts-rel">• {formatThaiDateTime(lastSpinAt)}</span>
+              </>
+            ) : (
+              <>
+                <Clock {...ICON_BASE} size={11} />
+                {myUnixTs ? (
+                  <>
+                    <span>โยกล่าสุด {formatThaiClock(lastSpinAt, nowMs)}</span>
+                    <span className="spin-ts-rel">• {formatRelativeThai(lastSpinAt, nowMs)}</span>
+                  </>
+                ) : (
+                  <span>ยังไม่เคยโยกสล็อต</span>
+                )}
+              </>
+            )}
+          </button>
+
+          {latestGlobalSpin?.at && (
+            <span
+              className="spin-global-pill"
+              title={`คนโยกล่าสุดในร้าน: ${latestGlobalSpin.name} • ${formatThaiDateTime(latestGlobalSpin.at)}${
+                globalUnixTs ? ` (TS: ${globalUnixTs})` : ''
+              }`}
+            >
+              <Activity {...ICON_BASE} size={11} style={{ flexShrink: 0 }} />
+              <span className="spin-global-text">
+                ล่าสุดทั้งร้าน: {latestGlobalSpin.isMe ? 'คุณ' : latestGlobalSpin.name} •{' '}
+                {showUnixMode && globalUnixTs
+                  ? `TS ${globalUnixTs}`
+                  : formatRelativeThai(latestGlobalSpin.at, nowMs)}
+              </span>
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="machine-body">
@@ -335,7 +404,7 @@ export default function SlotMachine({
                             </motion.div>
                           </div>
 
-                          {/* ด้านหลัง: อีเวนท์ 3 ช่องไล่ 3 เฉดในชุดสีดอกไม้เดียวกัน + ฟอยล์โฮโลแกรมสำหรับการ์ดแรร์ */}
+                          {/* ด้านหลัง: อีเวนท์ 3 ช่องไล่ 3 เฉดในชุดสีดอกไม้เดียวกัน */}
                           <div
                             className={`flip-face flip-face-back ${
                               FOIL_TONES.has(eventCardTone) ? 'foil-sheen' : ''

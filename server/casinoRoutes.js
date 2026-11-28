@@ -49,6 +49,12 @@ function runWithSpinLock(taskFn) {
   return next;
 }
 
+const toIsoOrNull = (val) => {
+  if (!val) return null;
+  const d = val instanceof Date ? val : new Date(val);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
 const setNoCacheHeaders = (res) =>
   res.set({
     'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
@@ -238,6 +244,7 @@ function formatPlayerDoc(u) {
     walletBalance: typeof u.walletBalance === 'number' ? u.walletBalance : 0,
     bankBalance: clampBank(u.bankBalance || 0),
     scratchCount: Number(u.scratchCount || 0),
+    lastScratchAt: toIsoOrNull(u.lastScratchAt),
     hasPin: accountType === 'bot' ? true : hasSavedPin,
     collectedStamps: cleanStamps
   };
@@ -260,7 +267,6 @@ const appendEq = (outcome, suffix) => {
 // ==========================================
 async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
   return runWithSpinLock(async () => {
-    // ดึงข้อมูลผู้เล่นล่าสุดในจังหวะที่ได้คิว เพื่อไม่ให้ใช้ยอดเก่าจากก่อนเข้าคิว
     const [freshUserDoc, roster, worldState] = await Promise.all([
       User.findOne({ discordId: userId }).lean(),
       buildPlayersRoster(),
@@ -341,6 +347,8 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
         ? `${baseTitle} (หักค่าตั๋ว -${spinFee.toLocaleString()})`
         : baseTitle;
 
+    const spunAt = new Date();
+
     const playerTx = buildTransaction({
       type: playerTxType,
       title: txTitle,
@@ -355,7 +363,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       $set: {
         walletBalance: finalWallet,
         bankBalance: finalBank,
-        lastScratchAt: new Date()
+        lastScratchAt: spunAt
       },
       $inc: { scratchCount: 1 },
       ...(validStampId ? { $addToSet: { collectedStamps: validStampId } } : {}),
@@ -381,7 +389,6 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
           { new: true }
         );
         botAutoDeposit = { amount: depCalc.amount, credited: depCalc.credited, fee: depCalc.fee };
-        // อัปเดตยอด Delta รวมให้ตรงกับยอดหลังฝากอัตโนมัติ
         totalWalletDelta = updatedUser.walletBalance - currentWallet;
         totalBankDelta = clampBank(updatedUser.bankBalance) - currentBank;
       }
@@ -389,7 +396,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
 
     const mutationsList = Array.isArray(outcome.friendMutations) ? [...outcome.friendMutations] : [];
 
-    // ⛓️ โซ่ล่ามชะตาทำงาน 1 ครั้งในรอบปั่นถัดไปแล้วสลายตัว (จำกัดเพดาน ±1,200 เพื่อไม่ให้คู่หูติดหนี้หลักหมื่น)
+    // ⛓️ โซ่ล่ามชะตาทำงาน 1 ครั้งในรอบปั่นถัดไปแล้วสลายตัว (จำกัดเพดาน ±1,200)
     if (worldState.soulBonds && worldState.soulBonds[userId] && !outcome.isNewSoulBond) {
       const partnerId = worldState.soulBonds[userId];
       delete worldState.soulBonds[userId];
@@ -418,7 +425,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       }
     }
 
-    // 🧾 รวมคำสั่งแก้ไขยอดต่อเพื่อน 1 คนให้เสร็จในหน่วยความจำก่อนเขียนลง DB (กันการเขียนทับกันเมื่อโดนหลายรายการ)
+    // 🧾 รวมคำสั่งแก้ไขยอดต่อเพื่อน 1 คนก่อนเขียนลง DB
     const affectedFriends = [];
     if (mutationsList.length > 0) {
       const rosterMap = new Map(roster.map((p) => [p.userId, p]));
@@ -518,6 +525,8 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       ? updatedUser.collectedStamps.filter((id) => id && !String(id).startsWith('ST_'))
       : [];
 
+    const lastScratchAtIso = toIsoOrNull(updatedUser?.lastScratchAt) || spunAt.toISOString();
+
     return {
       ok: true,
       userId,
@@ -530,6 +539,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       usedBank: totalUsedBank,
       spinFee,
       scratchCount: updatedUser.scratchCount,
+      lastScratchAt: lastScratchAtIso,
       outcome,
       unlockedStampId: validStampId || null,
       collectedStamps: cleanUserStamps,
@@ -566,6 +576,7 @@ router.get('/cron-wake', async (req, res) => {
         botName: CRON_BOT_PROFILE.name,
         message: `เว็บตื่นแล้วค่ะ! น้องคอร์นจ๊อบเพิ่งโยกไปเมื่อสักครู่ (พักจิบกาแฟอีก ${waitSec} วินาที)`,
         nextSpinInSec: waitSec,
+        lastScratchAt: toIsoOrNull(botDoc.lastScratchAt),
         walletBalance: botDoc.walletBalance,
         bankBalance: clampBank(botDoc.bankBalance),
         scratchCount: Number(botDoc.scratchCount || 0)
@@ -588,6 +599,7 @@ router.get('/cron-wake', async (req, res) => {
       spun: true,
       botName: CRON_BOT_PROFILE.name,
       spinNumber: spinPayload.scratchCount,
+      lastScratchAt: spinPayload.lastScratchAt,
       event: {
         category: spinPayload.outcome.categoryHeader,
         headline: spinPayload.outcome.headline,
@@ -877,7 +889,7 @@ router.get('/transactions/:userId', async (req, res) => {
     if (!userId) return res.status(400).json({ ok: false, error: 'ไม่พบรหัสผู้ใช้ค่ะ' });
 
     const userDoc = await User.findOne({ discordId: userId })
-      .select('walletBalance bankBalance transactions')
+      .select('walletBalance bankBalance transactions lastScratchAt')
       .lean();
     if (!userDoc) return res.status(404).json({ ok: false, error: 'ไม่พบบัญชีสมาชิกนี้ค่ะ' });
 
@@ -887,6 +899,7 @@ router.get('/transactions/:userId', async (req, res) => {
       userId,
       walletBalance: Number(userDoc.walletBalance || 0),
       bankBalance: clampBank(userDoc.bankBalance || 0),
+      lastScratchAt: toIsoOrNull(userDoc.lastScratchAt),
       transactions: list.slice(0, MAX_STATEMENT_ITEMS)
     });
   } catch (err) {

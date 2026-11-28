@@ -1,0 +1,110 @@
+/* ================= Horizon Casino: Last Spin Timestamp Tracker ================= */
+
+.spin-tracker-bar {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.spin-ts-pill {
+  border: 1px solid rgba(206, 187, 173, 0.72);
+  background: rgba(255, 253, 249, 0.86);
+  color: #5d4640;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.spin-ts-pill:hover {
+  border-color: #c29c84;
+  background: #ffffff;
+  transform: translateY(-0.5px);
+}
+
+.spin-ts-pill.is-unix {
+  background: linear-gradient(135deg, #f1ecff 0%, #e7f3ff 100%);
+  border-color: #b8c6f2;
+  color: #344382;
+}
+
+.spin-ts-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.spin-ts-rel {
+  opacity: 0.76;
+  font-weight: 600;
+}
+
+.spin-global-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: #5b698f;
+  background: rgba(238, 244, 255, 0.85);
+  border: 1px solid rgba(186, 206, 244, 0.78);
+  max-width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.spin-global-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-last-spin-row {
+  margin-top: 8px;
+  padding: 7px 11px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #f6f2ff 0%, #eef6ff 100%);
+  border: 1px solid #d9d6f4;
+  font-size: 0.72rem;
+  color: #464075;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-last-spin-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #6d5d85;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 680px) {
+  .spin-tracker-bar {
+    margin-top: 5px;
+    gap: 4px;
+  }
+
+  .spin-ts-pill,
+  .spin-global-pill {
+    font-size: 0.62rem;
+    padding: 2.5px 7px;
+  }
+}

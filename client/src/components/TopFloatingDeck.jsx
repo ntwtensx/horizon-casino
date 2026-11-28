@@ -15,10 +15,18 @@ import {
   Bot,
   Trophy,
   Castle,
-  CircleOff
+  CircleOff,
+  Clock
 } from 'lucide-react';
 import '../styles/modals-smart.css';
 import '../styles/stamp-book.css';
+import '../styles/spin-tracker.css';
+import {
+  formatRelativeThai,
+  formatThaiDateTime,
+  getUnixSeconds,
+  useNowTick
+} from '../utils/timeFormat';
 import { AnimatedText, FloatingDrawer, PopModal, PopItem, ICON_BASE } from './MotionPrimitives.jsx';
 
 const DEFAULT_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png';
@@ -125,6 +133,8 @@ export default function TopFloatingDeck({
   const [lbTab, setLbTab] = useState('ALL');
   const [refreshing, setRefreshing] = useState(false);
 
+  const nowMs = useNowTick(15000);
+
   const isControlled = typeof onSelectLandmark === 'function';
   const selectedLmId = isControlled ? controlledLmId : internalLmId;
 
@@ -196,6 +206,7 @@ export default function TopFloatingDeck({
       .join(' ');
 
     const netCls = p.netWorth > 0 ? 'pos' : p.netWorth < 0 ? 'neg' : 'zero';
+    const pUnixTs = getUnixSeconds(p.lastScratchAt);
 
     return (
       <PopItem key={p.userId} index={idx} step={0.025} maxStagger={12} className={rowCls}>
@@ -231,6 +242,17 @@ export default function TopFloatingDeck({
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
               <BookOpen {...ICON_BASE} size={11} /> {p.collectedStamps?.length || 0}
+            </span>
+            <span
+              className="lb-last-spin-tag"
+              title={
+                pUnixTs
+                  ? `โยกสล็อตล่าสุด: ${formatThaiDateTime(p.lastScratchAt)} | TS: ${pUnixTs}`
+                  : 'ยังไม่เคยโยกสล็อต'
+              }
+            >
+              <Clock {...ICON_BASE} size={11} />
+              <span>{pUnixTs ? formatRelativeThai(p.lastScratchAt, nowMs) : 'ยังไม่เคยโยก'}</span>
             </span>
           </div>
         </div>
@@ -288,7 +310,7 @@ export default function TopFloatingDeck({
             })}
           </div>
 
-          {/* 📘 ปุ่มลอยเปิดหน้าต่างสมุดแสตมป์แยกอิสระ */}
+          {/* ปุ่มลอยเปิดหน้าต่างสมุดแสตมป์แยกอิสระ */}
           {typeof onOpenStampBook === 'function' && (
             <button
               type="button"
@@ -446,7 +468,7 @@ export default function TopFloatingDeck({
         </div>
       </FloatingDrawer>
 
-      {/* 🏆 หน้าต่าง Leaderboard เต็มรูปแบบ */}
+      {/* หน้าต่าง Leaderboard เต็มรูปแบบ */}
       <PopModal
         isOpen={lbOpen}
         onClose={() => setLbOpen(false)}

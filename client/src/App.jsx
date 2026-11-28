@@ -18,12 +18,20 @@ import {
   Globe,
   Crown,
   TrendingDown,
-  CircleOff
+  CircleOff,
+  Clock
 } from 'lucide-react';
 import './styles/bank.css';
 import './styles/theme-fx.css';
+import './styles/spin-tracker.css';
 import { casinoApi } from './api';
 import { fireOutcomeEffect, fireStampUnlockBurst } from './utils/celebrationEffects';
+import {
+  formatRelativeThai,
+  formatThaiDateTime,
+  getUnixSeconds,
+  useNowTick
+} from './utils/timeFormat';
 import CafeParticles from './components/CafeParticles.jsx';
 import TopFloatingDeck from './components/TopFloatingDeck.jsx';
 import AuthModal from './components/AuthModal.jsx';
@@ -52,6 +60,32 @@ function getStatusPill(walletBalance, bankBalance, isTopSultan) {
   return { cls: 'normal', Icon: Coins, text: 'มีเงินติดกระเป๋า' };
 }
 
+function DrawerLastSpinRow({ lastScratchAt }) {
+  const nowMs = useNowTick(15000);
+  const unixTs = getUnixSeconds(lastScratchAt);
+
+  return (
+    <div className="drawer-last-spin-row">
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 700 }}>
+        <Clock {...ICON_BASE} size={14} /> โยกสล็อตล่าสุด
+      </span>
+      <span style={{ textAlign: 'right' }}>
+        {unixTs ? (
+          <>
+            <strong>{formatThaiDateTime(lastScratchAt)}</strong>{' '}
+            <span>({formatRelativeThai(lastScratchAt, nowMs)})</span>{' '}
+            <span className="spin-ts-code" style={{ opacity: 0.72 }}>
+              • TS:{unixTs}
+            </span>
+          </>
+        ) : (
+          <span>ยังไม่เคยโยกสล็อต</span>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export default function App() {
   const [players, setPlayers] = useState([]);
   const [landmarks, setLandmarks] = useState(DEFAULT_LANDMARKS);
@@ -66,12 +100,10 @@ export default function App() {
   const [stampModalState, setStampModalState] = useState({ open: false, category: 'ALL' });
   const [bankModalState, setBankModalState] = useState({ open: false, tab: 'BANK' });
 
-  // รวมศูนย์สถานะลิ้นชักทั้ง 2 ตัวไม่ให้เปิดซ้อนกัน
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedLmId, setSelectedLmId] = useState(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
-  // เฟสสล็อต: IDLE -> SPINNING -> MENU_SHOW -> REVEALED
   const [spinPhase, setSpinPhase] = useState('IDLE');
   const [spinProgress, setSpinProgress] = useState(0);
   const [menuRevealedCount, setMenuRevealedCount] = useState(0);
@@ -141,6 +173,28 @@ export default function App() {
     [players]
   );
 
+  // ⏱️ หาผู้เล่นที่โยกสล็อตล่าสุดของทั้งร้าน
+  const latestGlobalSpin = useMemo(() => {
+    let best = null;
+    let bestMs = 0;
+    (players || []).forEach((p) => {
+      if (!p?.lastScratchAt) return;
+      const ms = new Date(p.lastScratchAt).getTime();
+      if (!Number.isNaN(ms) && ms > bestMs) {
+        bestMs = ms;
+        best = p;
+      }
+    });
+    if (!best) return null;
+    const shortLabel = best.nickname?.trim() ? best.nickname.trim() : best.displayName;
+    return {
+      userId: best.userId,
+      name: shortLabel,
+      at: best.lastScratchAt,
+      isMe: best.userId === activePlayer?.userId
+    };
+  }, [players, activePlayer?.userId]);
+
   const ownedStampCount = useMemo(() => {
     const owned = new Set(activePlayer?.collectedStamps || []);
     return (stampCatalog.stamps || []).filter((s) => owned.has(s.id)).length;
@@ -192,7 +246,8 @@ export default function App() {
 
     const normalized = {
       ...player,
-      bankBalance: Math.max(0, Number(player.bankBalance || 0))
+      bankBalance: Math.max(0, Number(player.bankBalance || 0)),
+      lastScratchAt: player.lastScratchAt || null
     };
 
     setActivePlayer(normalized);
@@ -223,6 +278,8 @@ export default function App() {
       revealDoneRef.current = true;
       updateSpinPhase('REVEALED');
 
+      const spunTimestamp = res.lastScratchAt || new Date().toISOString();
+
       setActivePlayer((curr) =>
         curr
           ? {
@@ -231,6 +288,7 @@ export default function App() {
               bankBalance:
                 typeof res.newBankBalance === 'number' ? res.newBankBalance : curr.bankBalance || 0,
               scratchCount: res.scratchCount,
+              lastScratchAt: spunTimestamp,
               collectedStamps: res.collectedStamps || curr.collectedStamps
             }
           : curr
@@ -266,6 +324,7 @@ export default function App() {
               bankBalance:
                 typeof res.newBankBalance === 'number' ? res.newBankBalance : p.bankBalance || 0,
               scratchCount: res.scratchCount,
+              lastScratchAt: spunTimestamp,
               collectedStamps: res.collectedStamps || p.collectedStamps
             };
           }
@@ -432,7 +491,6 @@ export default function App() {
             <div className="mini-right-group">
               {activePlayer && (
                 <>
-                  {/* ปุ่มกระเป๋าตังค์แยกเดี่ยว — แตะเพื่อดูการเดินบัญชีล่าสุด 10 รายการ */}
                   <button
                     type="button"
                     className="wallet-pill wallet-pill-btn wallet-pill-anchor"
@@ -467,7 +525,6 @@ export default function App() {
                     </AnimatePresence>
                   </button>
 
-                  {/* ปุ่มธนาคารแยกอิสระ — แตะเพื่อฝาก/ถอนเงิน */}
                   <button
                     type="button"
                     className="bank-top-btn"
@@ -505,7 +562,7 @@ export default function App() {
           </header>
         </EntranceBlock>
 
-        {/* 2. แถบลอยแลนด์มาร์ก 5 รูปทรง + ปุ่มลอยสมุดแสตมป์ + Leaderboard สุลต่าน & ยาจก */}
+        {/* 2. แถบลอยแลนด์มาร์ก 5 รูปทรง + ปุ่มลอยสมุดแสตมป์ + Leaderboard */}
         <EntranceBlock delay={0.08} from="top" style={{ flexShrink: 0 }}>
           <TopFloatingDeck
             landmarks={landmarks}
@@ -587,6 +644,9 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+
+                {/* ⏱️ แถบแสดงเวลาโยกสล็อตล่าสุด + Unix Timestamp */}
+                <DrawerLastSpinRow lastScratchAt={activePlayer.lastScratchAt} />
 
                 <div className="drawer-finance-strip">
                   <button
@@ -702,6 +762,8 @@ export default function App() {
             outcomeType={spinResult?.outcome?.outcomeType}
             soundEnabled={soundEnabled}
             disabled={!activePlayer}
+            lastSpinAt={activePlayer?.lastScratchAt || null}
+            latestGlobalSpin={latestGlobalSpin}
             onPullLever={handlePullLever}
             onFlipCard={handleFlipCard}
           />
