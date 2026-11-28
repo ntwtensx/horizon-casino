@@ -1,5 +1,5 @@
 // server/eventEngine.js
-// 🎰 เครื่องยนต์สล็อตสายโหด 200 เหตุการณ์ (158 เดิม + 42 หมวดดุดัน CHAOS • Soft Cooldown • กัน Fall-through)
+// 🎰 เครื่องยนต์สล็อตสายโหด 200 เหตุการณ์ (158 เดิม + 42 หมวดตลาดมืด CHAOS • Soft Cooldown • กัน Fall-through)
 
 const {
   BASE_ECONOMIC_UNIT,
@@ -1359,44 +1359,80 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 🔨 อเลสเทียยึดทรัพย์สิน
+  // 🔨 อเลสเทียยึดทรัพย์สิน (ยึดเฉพาะทรัพย์ที่เป็นบวก ห้ามลบหนี้ • ถ้าไม่มีทรัพย์ให้ยึดจะปรับค่าเสียเวลาตรวจค้นแทน)
   if (chosen === 'ALESTIA_SEIZURE') {
-    const walletDelta = 1 - startBal;
     const seizedWallet = startBal > 1 ? startBal - 1 : 0;
     const totalSeized = seizedWallet + startBank;
-    const netCombinedDelta = walletDelta - startBank;
 
-    let droppedAmt = 0;
-    let burnedAmt = 0;
-    if (totalSeized > 100) {
-      droppedAmt = Math.round(totalSeized * 0.30);
-      burnedAmt = totalSeized - droppedAmt;
-      recordLostWallet(worldState, myTitle, droppedAmt, 'โดนอเลสเทียอายัดทรัพย์แล้วทำหล่นไว้หน้าเคาน์เตอร์');
-    } else if (totalSeized > 0) {
-      burnedAmt = totalSeized;
+    if (totalSeized > 0) {
+      let droppedAmt = 0;
+      let burnedAmt = totalSeized;
+      if (totalSeized > 100) {
+        droppedAmt = Math.round(totalSeized * 0.30);
+        burnedAmt = totalSeized - droppedAmt;
+        recordLostWallet(worldState, myTitle, droppedAmt, 'โดนอเลสเทียอายัดทรัพย์แล้วทำหล่นไว้หน้าเคาน์เตอร์');
+      }
+
+      const walletTouched = seizedWallet > 0;
+      const bankTouched = startBank > 0;
+      const isInDebt = startBal < 0;
+
+      const headline =
+        walletTouched && bankTouched
+          ? 'อายัดทั้งกระเป๋าและบัญชีธนาคารเข้าคลังคาเฟ่ เหลือติดตัว 1 เหรียญทันที!'
+          : walletTouched
+            ? 'ยึดทรัพย์ในกระเป๋าเข้าคลังคาเฟ่ เหลือติดตัวไว้ดูต่างหน้า 1 เหรียญทันที!'
+            : isInDebt
+              ? `อายัดบัญชีธนาคาร -${startBank.toLocaleString()} เหรียญจนเกลี้ยง (หนี้ในกระเป๋ายังอยู่ครบ)!`
+              : `อายัดบัญชีธนาคาร -${startBank.toLocaleString()} เหรียญเข้าคลังคาเฟ่จนเกลี้ยง!`;
+
+      const message = walletTouched
+        ? `ประกาศกฎอัยการศึกประจำคาเฟ่ค่ะ! อเลสเทียสั่งยึดทรัพย์สินในกระเป๋า${
+            bankTouched ? ` พร้อมอายัดบัญชีธนาคาร -${startBank.toLocaleString()} เหรียญจนเกลี้ยง` : ''
+          }เข้าคลังหลวงทั้งหมด (เผาลดเงินเฟ้อ 70%) แล้วเหลือเหรียญทองติดก้นถุงไว้ให้ดูต่างหน้า 1 เหรียญถ้วนนะคะ อิอิ`
+        : isInDebt
+          ? `ประกาศกฎอัยการศึกประจำคาเฟ่ค่ะ! อเลสเทียบุกเจาะอายัดเงินฝากธนาคารของคุณ -${startBank.toLocaleString()} เหรียญเข้าคลังหลวงจนเกลี้ยง ส่วนหนี้สินในกระเป๋า ${startBal.toLocaleString()} เหรียญไม่ขอลบให้นะคะ เก็บไว้จ่ายเองค่ะ อิอิ`
+          : `ประกาศกฎอัยการศึกประจำคาเฟ่ค่ะ! อเลสเทียสั่งอายัดเงินฝากในบัญชีธนาคารของคุณทั้งหมด -${startBank.toLocaleString()} เหรียญเข้าคลังหลวง (เผาลดเงินเฟ้อ 70%) จนตู้เซฟเกลี้ยงเลยค่ะ`;
+
+      const eqText = walletTouched
+        ? `กระเป๋า ${startBal.toLocaleString()} + ธนาคาร ${startBank.toLocaleString()} ➔ ยึดทรัพย์รวม -${totalSeized.toLocaleString()} เหรียญ เหลือติดกระเป๋า 1 เหรียญ และธนาคาร 0 เหรียญ! = ยอดหักสุทธิ -${totalSeized.toLocaleString()} เหรียญทอง`
+        : `กระเป๋า ${startBal.toLocaleString()} (คงเดิมไม่แตะหนี้) + ยึดธนาคาร -${startBank.toLocaleString()} ➔ ธนาคารเหลือ 0 เหรียญ! = ยอดหักสุทธิ -${totalSeized.toLocaleString()} เหรียญทอง`;
+
+      return pack(
+        'DIVIDER',
+        '🔨 คำสั่งเด็ดขาดอเลสเทียยึดทรัพย์สิน',
+        headline,
+        message,
+        -totalSeized,
+        eqText,
+        [
+          ['🚨', 'กฎอัยการศึก!', walletTouched && bankTouched ? 'อายัดทั้งกระเป๋า & ธนาคาร' : bankTouched ? 'อายัดบัญชีธนาคาร!' : 'ยึดทรัพย์ในกระเป๋า!', 'tax'],
+          ['🏦', bankTouched ? `ริบเซฟ -${startBank.toLocaleString()}` : 'กวาดกระเป๋าเรียบ!', 'หนีไม่พ้นคำสั่งยึดทรัพย์', 'divide'],
+          ['🔨', walletTouched ? 'เหลือ 1 เหรียญ' : isInDebt ? 'หนี้ยังอยู่ครบ!' : 'เซฟเหลือ 0!', walletTouched ? 'ไว้ดูต่างหน้าค่ะ!' : 'ยึดเฉพาะทรัพย์บวก!', 'divide']
+        ],
+        undefined,
+        { stampId: 'MC_SEIZURE', seizeBank: true, txType: 'SEIZURE', skipTipJarSink: true, burnedExtra: burnedAmt }
+      );
     }
 
-    const hadAssets = totalSeized > 0;
-    const bankPartText = startBank > 0 ? ` พร้อมอายัดบัญชีธนาคาร -${startBank.toLocaleString()} เหรียญจนเกลี้ยง` : '';
-
+    const fineAmt = randInt(10, 20) * 10;
+    const isInDebt = startBal < 0;
     return pack(
-      hadAssets ? 'DIVIDER' : 'MIRACLE',
+      'TAX',
       '🔨 คำสั่งเด็ดขาดอเลสเทียยึดทรัพย์สิน',
-      startBank > 0
-        ? 'อายัดทั้งกระเป๋าและบัญชีธนาคารเข้าคลังคาเฟ่ เหลือติดตัว 1 เหรียญทันที!'
-        : 'ยึดทรัพย์เข้าคลังคาเฟ่ เหลือเงินติดกระเป๋าไว้ให้ 1 เหรียญทองทันที!',
-      hadAssets
-        ? `ประกาศกฎอัยการศึกประจำคาเฟ่ค่ะ! อเลสเทียสั่งยึดทรัพย์สินในกระเป๋า${bankPartText}เข้าคลังหลวงทั้งหมด (เผาลดเงินเฟ้อ 70%) แล้วเหลือเหรียญทองติดก้นถุงไว้ให้ดูต่างหน้า 1 เหรียญถ้วนนะคะ อิอิ`
-        : 'อเลสเทียบุกมายึดทรัพย์สิน แต่เปิดดูทั้งกระเป๋าและธนาคารมีแต่หนี้กับความว่างเปล่า เลยยึดหนี้ไปแทนแล้ววางเหรียญทอง 1 เหรียญไว้ให้ตั้งตัวค่ะ',
-      netCombinedDelta,
-      `กระเป๋า ${startBal.toLocaleString()} + ธนาคาร ${startBank.toLocaleString()} ➔ ยึดทรัพย์ทั้งสองบัญชีเหลือติดกระเป๋า 1 เหรียญ และธนาคาร 0 เหรียญ! = ${netCombinedDelta >= 0 ? 'ยอดสุทธิ +' + netCombinedDelta.toLocaleString() : 'ยอดหักสุทธิ ' + netCombinedDelta.toLocaleString()} เหรียญทอง`,
+      `ไม่มีทรัพย์ให้ยึด! โดนอเลสเทียปรับค่าเสียเวลาตรวจค้น -${fineAmt.toLocaleString()} เหรียญ!`,
+      isInDebt
+        ? `อเลสเทียบุกมาประกาศกฎอัยการศึก แต่เปิดค้นทั้งกระเป๋าและตู้เซฟเจอแต่บิลหนี้ ${startBal.toLocaleString()} เหรียญเต็มไปหมด! อเลสเทียไม่ลบล้างหนี้ให้นะคะ แถมเก็บค่าเสียเวลาบุกตรวจค้นเพิ่มอีก -${fineAmt.toLocaleString()} เหรียญค่ะ`
+        : `อเลสเทียบุกมาประกาศกฎอัยการศึก แต่เปิดค้นทั้งกระเป๋าและตู้เซฟแทบไม่มีอะไรให้ยึดเลย! เลยโดนเก็บค่าเสียเวลาบุกตรวจค้น -${fineAmt.toLocaleString()} เหรียญไปตามระเบียบค่ะ`,
+      -fineAmt,
+      `กระเป๋า ${startBal.toLocaleString()} + ธนาคาร 0 (ไม่มีทรัพย์ให้ยึด • ไม่ลบหนี้) ➔ ปรับค่าเสียเวลาตรวจค้น -${fineAmt.toLocaleString()} เหรียญ = ยอดหักสุทธิ -${fineAmt.toLocaleString()} เหรียญทอง`,
       [
-        ['🚨', 'กฎอัยการศึก!', 'อายัดทั้งกระเป๋า & ธนาคาร', 'tax'],
-        ['🏦', startBank > 0 ? `ริบ -${startBank.toLocaleString()}` : 'กวาดเรียบ!', 'หนีไม่พ้นคำสั่งยึดทรัพย์', 'divide'],
-        ['🔨', 'เหลือ 1 เหรียญ', 'ไว้ดูต่างหน้าค่ะ!', 'miracle']
+        ['🚨', 'กฎอัยการศึก!', 'บุกตรวจค้นทั้งสองบัญชี', 'tax'],
+        ['🕸️', isInDebt ? 'เจอแต่บิลหนี้!' : 'กระเป๋าว่างเปล่า!', 'ไม่ลบหนี้ให้เด็ดขาด', 'tax'],
+        ['🔨', `ปรับ -${fineAmt.toLocaleString()}`, 'ค่าเสียเวลาตรวจค้น!', 'divide']
       ],
       undefined,
-      { stampId: 'MC_SEIZURE', seizeBank: true, txType: 'SEIZURE', skipTipJarSink: true, burnedExtra: burnedAmt }
+      { stampId: 'MC_SEIZURE', seizeBank: false, walletOnly: true, txType: 'SEIZURE' }
     );
   }
 
@@ -1485,7 +1521,7 @@ const calculateSlotOutcome = (currentBalance = 0, activePlayerId = '', roster = 
   };
 
   // สัดส่วน 200 เหตุการณ์:
-  //  0–18  (18%)  : 🔥 ดุดันสายโหด 30 แบบใหม่ (BR_13 – BR_42)
+  //  0–18  (18%)  : 🔥 ตลาดมืดสายโหด 30 แบบใหม่ (BR_13 – BR_42)
   // 18–37  (19%)  : 🏰 แลนด์มาร์กริมหน้าต่าง 5 โซน (+ BR_01)
   // 37–51  (14%)  : 🤝 พบปะเพื่อน & ยืมเงินฉบับสายโหด (BR_02 – BR_06)
   // 51–66  (15%)  : 🌟 ปาฏิหาริย์ มัลติเพลเยอร์ กับดักความโลภ & ตรรกะวิบัติ (+ BR_12)
@@ -1667,7 +1703,7 @@ const buildMasterStampCatalog = () => {
     reg('BN_' + String(idx + 1).padStart(2, '0'), 'BOON', parsed.icon, parsed.title, t[6] || '', 'miracle');
   });
 
-  // 🔥 หมวดที่ 6: ดุดันสายโหด (42 ดวง = BR_01 – BR_42 ➔ รวมเป็น 200 ดวง)
+  // 🔥 หมวดที่ 6: ตลาดมืดคาเฟ่ (42 ดวง = BR_01 – BR_42 ➔ รวมเป็น 200 ดวง)
   BRUTAL_STAMPS.forEach(([id, ic, ti, de, to]) => reg(id, 'CHAOS', ic, ti, de, to));
 
   return catalog;

@@ -70,11 +70,11 @@ function applyTipJarSink(rawLossAmount, worldState) {
 }
 
 /**
- * 💸 คำนวณการเปลี่ยนแปลงยอดเงิน 2 บัญชี (Wallet + Bank)
- * - seizeBank = true  : ยึดทรัพย์ทั้งกระเป๋า (เหลือ 1) และอายัดธนาคาร (เหลือ 0)
- * - bankDirect = true : เจาะหักจากธนาคารก่อน ➔ ถ้าธนาคารไม่พอค่อยดึงจากกระเป๋า
- * - walletOnly = true : กระทบเฉพาะกระเป๋าตังค์เท่านั้น (ธนาคารปลอดภัย 100%)
- * - delta < 0 (ปกติ)  : หักกระเป๋าตังค์ก่อน ➔ ไม่พอให้ดึงจากธนาคาร ➔ หมดแล้วยังไม่พอจึงติดหนี้ในกระเป๋า
+- 💸 คำนวณการเปลี่ยนแปลงยอดเงิน 2 บัญชี (Wallet + Bank)
+- - seizeBank = true  : ยึดเฉพาะทรัพย์สินที่เป็นบวก (กระเป๋า > 1 เหลือ 1 • ธนาคารเหลือ 0 • ห้ามลบหนี้เด็ดขาด)
+- - bankDirect = true : เจาะหักจากธนาคารก่อน ➔ ถ้าธนาคารไม่พอค่อยดึงจากกระเป๋า
+- - walletOnly = true : กระทบเฉพาะกระเป๋าตังค์เท่านั้น (ธนาคารปลอดภัย 100%)
+- - delta < 0 (ปกติ)  : หักกระเป๋าตังค์ก่อน ➔ ไม่พอให้ดึงจากธนาคาร ➔ หมดแล้วยังไม่พอจึงติดหนี้ในกระเป๋า
  */
 function applyBalanceDelta({
   walletBalance = 0,
@@ -89,7 +89,8 @@ function applyBalanceDelta({
   const change = Math.round(Number(delta || 0));
 
   if (seizeBank) {
-    const newWallet = 1;
+    // ยึดเฉพาะทรัพย์สินฝั่งบวก (ถ้าติดหนี้หรือ <= 1 ให้คงยอดกระเป๋าเดิม ห้ามล้างหนี้)
+    const newWallet = wallet > 1 ? 1 : wallet;
     const newBank = 0;
     return {
       newWallet,
