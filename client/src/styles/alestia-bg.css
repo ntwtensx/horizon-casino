@@ -1,103 +1,75 @@
-/* ================= Horizon Casino: Alestia Watermark Inside EventDisplay ================= */
+/* ================= Horizon Casino: Alestia Faint Watermark Inside Last Slot Card ================= */
 
-.alestia-card-backdrop {
-  --alestia-opacity: 0.24;
+.flip-face-back[data-tone] .alestia-slot-bg {
+  --alestia-slot-opacity: 0.3;
   position: absolute;
-  inset: 2px;
-  border-radius: 20px;
-  z-index: 4;
-  pointer-events: none;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
   overflow: hidden;
+  pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-  /* ผสมสีลงบนพื้นหลังพาสเทลของการ์ดอีเวนท์ ทำให้พื้นหลังสีอ่อนของภาพหายกลืนไปทันที */
-  mix-blend-mode: multiply;
-}
-
-/* ล็อกสัดส่วน 1:1 ให้พอดีกับความสูงของกล่องอีเวนท์ ไม่ล้นและไม่ตัดหัวน้อง */
-.alestia-card-slot {
-  position: absolute;
-  right: clamp(-14px, 0.8vw, 12px);
-  bottom: -10px;
-  height: min(106%, 280px);
-  aspect-ratio: 1 / 1;
-  max-width: 56%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  animation: alestiaCardBreath 7s ease-in-out infinite;
+  mix-blend-mode: multiply;
 }
 
-.alestia-figure-img {
-  position: absolute;
-  inset: 0;
+.flip-face-back[data-tone] .alestia-slot-bg.state-happy {
+  --alestia-slot-opacity: 0.34;
+}
+
+.flip-face-back[data-tone] .alestia-slot-bg.state-sad {
+  --alestia-slot-opacity: 0.25;
+}
+
+.flip-face-back[data-tone] .alestia-slot-bg.state-special {
+  --alestia-slot-opacity: 0.31;
+}
+
+.alestia-slot-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   object-position: center bottom;
-  opacity: var(--alestia-opacity);
-  /* ดันพื้นหลังชมพูอ่อนให้ขาวสนิทก่อน multiply และคุมความละมุนให้อ่านตัวอักษรสบายตา */
+  opacity: var(--alestia-slot-opacity);
   filter: brightness(1.06) contrast(1.03) saturate(0.88);
-  /* ไล่จางขอบทั้ง 4 ด้านเป็นวงรี ไร้รอยกรอบสี่เหลี่ยม 100% */
   -webkit-mask-image: radial-gradient(
-    ellipse 66% 68% at 50% 52%,
-    #000000 45%,
-    rgba(0, 0, 0, 0.72) 67%,
-    rgba(0, 0, 0, 0.16) 84%,
-    transparent 98%
+    ellipse 74% 76% at 50% 54%,
+    #000000 46%,
+    rgba(0, 0, 0, 0.72) 70%,
+    rgba(0, 0, 0, 0.16) 88%,
+    transparent 100%
   );
   mask-image: radial-gradient(
-    ellipse 66% 68% at 50% 52%,
-    #000000 45%,
-    rgba(0, 0, 0, 0.72) 67%,
-    rgba(0, 0, 0, 0.16) 84%,
-    transparent 98%
+    ellipse 74% 76% at 50% 54%,
+    #000000 46%,
+    rgba(0, 0, 0, 0.72) 70%,
+    rgba(0, 0, 0, 0.16) 88%,
+    transparent 100%
   );
 }
 
-/* ปรับความชัดเบาๆ ตามอารมณ์ของอีเวนท์ */
-.alestia-card-backdrop.state-happy {
-  --alestia-opacity: 0.27;
+/* ยกข้อความและอิโมจิบนการ์ดช่องสุดท้ายให้อยู่ชั้นบนสุดและอ่านชัดเสมอ */
+.flip-face-back[data-tone].has-alestia .reel-card {
+  position: relative;
+  z-index: 3;
 }
 
-.alestia-card-backdrop.state-sad {
-  --alestia-opacity: 0.2;
+.flip-face-back.has-alestia .reel-label,
+.flip-face-back.has-alestia .reel-sub {
+  text-shadow:
+    0 1px 4px rgba(255, 255, 255, 0.92),
+    0 0 8px rgba(255, 255, 255, 0.72);
 }
 
-.alestia-card-backdrop.mood-spinning {
-  --alestia-opacity: 0.15;
-}
-
-@keyframes alestiaCardBreath {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(0, -6px, 0) scale(1.018);
-  }
-}
-
-/* จอมือถือ: ย่อขนาดและลดความเข้มลงเล็กน้อยไม่ให้แย่งซีนข้อความในกล่อง */
 @media (max-width: 680px) {
-  .alestia-card-backdrop {
-    --alestia-opacity: 0.19;
-    border-radius: 17px;
+  .flip-face-back[data-tone] .alestia-slot-bg {
+    --alestia-slot-opacity: 0.26;
   }
 
-  .alestia-card-backdrop.state-happy {
-    --alestia-opacity: 0.22;
-  }
-
-  .alestia-card-slot {
-    right: -12px;
-    bottom: -10px;
-    height: min(102%, 205px);
-    max-width: 54%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .alestia-card-slot {
-    animation: none;
+  .flip-face-back[data-tone] .alestia-slot-bg.state-happy {
+    --alestia-slot-opacity: 0.3;
   }
 }

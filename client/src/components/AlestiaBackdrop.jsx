@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import '../styles/alestia-bg.css';
 
 // ชื่อไฟล์ภาพทั้ง 3 อารมณ์ใน client/public/alestia/
 const ALESTIA_MAP = {
   happy: '/alestia/alestia-happy.png',     // ดีใจ / ได้รางวัล / เชิงบวก
   sad: '/alestia/alestia-sad.png',         // เสียใจ / เกลือ / เสียเงินปกติ
-  special: '/alestia/alestia-special.png'  // พิเศษ / แปลกแยก / Idle
+  special: '/alestia/alestia-special.png'  // พิเศษ / แปลกแยก / เสียแบบแปลกๆ
 };
 
 // อีเวนท์พิเศษแปลกแยก (ไม่ว่าจะได้หรือเสีย ให้แสดงภาพ special เสมอ)
@@ -42,7 +42,7 @@ const ALWAYS_SPECIAL_STAMPS = new Set([
   'BR_42'  // ภูเขาไฟเหรียญทองปะทุ
 ]);
 
-// แลนด์มาร์กสายป่วน (ถ้าได้เงิน/ยึดได้ ➔ happy • ถ้าเสียเงินแบบแปลกๆ ➔ special/idle)
+// แลนด์มาร์กสายป่วน (ถ้าได้เงิน/ยึดได้ ➔ happy • ถ้าเสียเงินแบบแปลกๆ ➔ special)
 const CHAOTIC_LANDMARK_STAMPS = new Set([
   'LM_ACT_SUE_TAKE',
   'LM_ACT_SUE_KICK',
@@ -53,7 +53,9 @@ const CHAOTIC_LANDMARK_STAMPS = new Set([
   'BR_34'  // สลับโฉนดแลนด์มาร์กมั่ว
 ]);
 
-function resolveAlestiaState(spinResult) {
+let hasPreloadedAlestia = false;
+
+export function resolveAlestiaState(spinResult) {
   const outcome = spinResult?.outcome;
   if (!outcome) return 'special';
 
@@ -95,20 +97,23 @@ function resolveAlestiaState(spinResult) {
   return 'sad';
 }
 
-export default function AlestiaBackdrop({ mood = 'idle', spinPhase = 'IDLE', spinResult = null }) {
-  const [displayedKey, setDisplayedKey] = useState('special');
+export default function AlestiaBackdrop({ visible = false, spinResult = null }) {
   const [failedUrls, setFailedUrls] = useState(() => new Set());
 
-  // เปลี่ยนภาพเฉพาะตอน IDLE หรือตอนพลิกการ์ดครบ 3 ใบแล้ว (REVEALED) เพื่อกันสปอยล์ 100%
+  // โหลดภาพทั้ง 3 ท่าเก็บไว้ในแคชล่วงหน้า 1 ครั้ง เพื่อให้พลิกการ์ดช่องสุดท้ายแล้วขึ้นทันทีไม่กระพริบ
   useEffect(() => {
-    if (spinPhase === 'IDLE') {
-      setDisplayedKey('special');
-    } else if (spinPhase === 'REVEALED' && spinResult?.outcome) {
-      setDisplayedKey(resolveAlestiaState(spinResult));
-    }
-  }, [spinPhase, spinResult]);
+    if (hasPreloadedAlestia || typeof window === 'undefined') return;
+    hasPreloadedAlestia = true;
+    Object.values(ALESTIA_MAP).forEach((url) => {
+      const img = new window.Image();
+      img.src = url;
+    });
+  }, []);
 
-  const preferredSrc = ALESTIA_MAP[displayedKey] || ALESTIA_MAP.special;
+  if (!visible || !spinResult?.outcome) return null;
+
+  const stateKey = resolveAlestiaState(spinResult);
+  const preferredSrc = ALESTIA_MAP[stateKey] || ALESTIA_MAP.special;
   const fallbackList = [ALESTIA_MAP.special, ALESTIA_MAP.happy, ALESTIA_MAP.sad];
   const activeSrc = !failedUrls.has(preferredSrc)
     ? preferredSrc
@@ -117,30 +122,25 @@ export default function AlestiaBackdrop({ mood = 'idle', spinPhase = 'IDLE', spi
   if (!activeSrc) return null;
 
   return (
-    <div className={`alestia-card-backdrop mood-${mood} state-${displayedKey}`} aria-hidden="true">
-      <div className="alestia-card-slot">
-        <AnimatePresence mode="sync">
-          <motion.img
-            key={activeSrc}
-            src={activeSrc}
-            alt=""
-            className="alestia-figure-img"
-            decoding="async"
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 1.03 }}
-            transition={{ duration: 0.65, ease: 'easeInOut' }}
-            onError={() => {
-              setFailedUrls((prev) => {
-                if (prev.has(activeSrc)) return prev;
-                const next = new Set(prev);
-                next.add(activeSrc);
-                return next;
-              });
-            }}
-          />
-        </AnimatePresence>
-      </div>
+    <div className={`alestia-slot-bg state-${stateKey}`} aria-hidden="true">
+      <motion.img
+        key={`${stateKey}-${activeSrc}`}
+        src={activeSrc}
+        alt=""
+        className="alestia-slot-img"
+        decoding="async"
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1.08 }}
+        transition={{ duration: 0.28, ease: 'easeOut' }}
+        onError={() => {
+          setFailedUrls((prev) => {
+            if (prev.has(activeSrc)) return prev;
+            const next = new Set(prev);
+            next.add(activeSrc);
+            return next;
+          });
+        }}
+      />
     </div>
   );
 }

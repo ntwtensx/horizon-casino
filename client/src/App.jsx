@@ -32,7 +32,6 @@ import {
   getUnixSeconds,
   useNowTick
 } from './utils/timeFormat';
-import AlestiaBackdrop from './components/AlestiaBackdrop.jsx';
 import CafeParticles from './components/CafeParticles.jsx';
 import TopFloatingDeck from './components/TopFloatingDeck.jsx';
 import AuthModal from './components/AuthModal.jsx';
@@ -174,7 +173,7 @@ export default function App() {
     [players]
   );
 
-  // ⏱️ หาผู้เล่นที่โยกสล็อตล่าสุดของทั้งร้าน
+  // หาผู้เล่นที่โยกสล็อตล่าสุดของทั้งร้าน
   const latestGlobalSpin = useMemo(() => {
     let best = null;
     let bestMs = 0;
@@ -646,7 +645,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* ⏱️ แถบแสดงเวลาโยกสล็อตล่าสุด + Unix Timestamp */}
                 <DrawerLastSpinRow lastScratchAt={activePlayer.lastScratchAt} />
 
                 <div className="drawer-finance-strip">
@@ -750,7 +748,7 @@ export default function App() {
           </div>
         </FloatingDrawer>
 
-        {/* 3. เวทีหลัก: ตู้สล็อต + กล่องอีเวนท์ (ฝังภาพอเลสเทียลางๆ ข้างในกรอบอีเวนท์) */}
+        {/* 3. เวทีหลัก: ตู้สล็อต + กล่องอีเวนท์ */}
         <main className="casino-stage">
           <SlotMachine
             spinPhase={spinPhase}
@@ -759,6 +757,7 @@ export default function App() {
             flippedSlots={flippedSlots}
             cafeMenuItems={spinResult?.outcome?.cafeMenu?.items}
             slots={spinResult?.outcome?.slots}
+            spinResult={spinResult}
             outcome={spinResult?.outcome}
             outcomeType={spinResult?.outcome?.outcomeType}
             soundEnabled={soundEnabled}
@@ -773,7 +772,6 @@ export default function App() {
             delay={0.18}
             from="bottom"
             style={{
-              position: 'relative',
               flex: 1,
               minHeight: 0,
               width: '100%',
@@ -791,11 +789,6 @@ export default function App() {
               matchedStamp={matchedStamp}
               errorMsg={spinError}
               onOpenStampBook={(cat) => openStampModal(cat || 'ALL')}
-            />
-            <AlestiaBackdrop
-              mood={particleMood}
-              spinPhase={spinPhase}
-              spinResult={spinResult}
             />
           </EntranceBlock>
         </main>
