@@ -57,7 +57,7 @@ export default function App() {
   const [landmarks, setLandmarks] = useState(DEFAULT_LANDMARKS);
   const [tipJar, setTipJar] = useState(400);
   const [depositFeePct, setDepositFeePct] = useState(5);
-  const [stampCatalog, setStampCatalog] = useState({ totalStamps: 158, categories: [], stamps: [] });
+  const [stampCatalog, setStampCatalog] = useState({ totalStamps: 200, categories: [], stamps: [] });
   const [loadingInit, setLoadingInit] = useState(true);
 
   const [activePlayer, setActivePlayer] = useState(null);
@@ -505,20 +505,23 @@ export default function App() {
           </header>
         </EntranceBlock>
 
-        {/* 2. แถบลอยแลนด์มาร์ก 5 รูปทรง + Leaderboard สุลต่าน & ยาจก */}
+        {/* 2. แถบลอยแลนด์มาร์ก 5 รูปทรง + ปุ่มลอยสมุดแสตมป์ + Leaderboard สุลต่าน & ยาจก */}
         <EntranceBlock delay={0.08} from="top" style={{ flexShrink: 0 }}>
           <TopFloatingDeck
             landmarks={landmarks}
             players={players}
             activePlayerId={activePlayer?.userId || ''}
             selectedLmId={selectedLmId}
+            ownedStampCount={ownedStampCount}
+            totalStamps={stampCatalog.totalStamps || 200}
             onSelectLandmark={handleSelectLandmark}
             onCloseDrawers={closeAllDrawers}
+            onOpenStampBook={() => openStampModal('ALL')}
             onRefreshPlayers={loadCasinoData}
           />
         </EntranceBlock>
 
-        {/* ลิ้นชักเมนูโปรไฟล์ & ตั้งค่า (เรนเดอร์ผ่าน FloatingDrawer Portal ไม่ค้างบล็อกคลิก) */}
+        {/* ลิ้นชักเมนูโปรไฟล์ & ตั้งค่า */}
         <FloatingDrawer isOpen={menuOpen} onClose={() => setMenuOpen(false)}>
           <div className="drawer-section">
             <div className="drawer-row-between">
@@ -652,7 +655,7 @@ export default function App() {
               <BookOpen {...ICON_BASE} size={14} />
               <span>สมุดแสตมป์</span>
               <span className="stamp-pill-count">
-                {ownedStampCount}/{stampCatalog.totalStamps || 158}
+                {ownedStampCount}/{stampCatalog.totalStamps || 200}
               </span>
             </button>
 

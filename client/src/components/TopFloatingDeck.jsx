@@ -18,11 +18,11 @@ import {
   CircleOff
 } from 'lucide-react';
 import '../styles/modals-smart.css';
+import '../styles/stamp-book.css';
 import { AnimatedText, FloatingDrawer, PopModal, PopItem, ICON_BASE } from './MotionPrimitives.jsx';
 
 const DEFAULT_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png';
 
-// รูปทรงเรขาคณิต SVG + คู่สีไล่เฉด 2 สี + โทนสีนวลฟุ้งประจำแลนด์มาร์กทั้ง 5 โซน
 const GEO_SHAPES = {
   GARDEN: {
     tone: 'lm-garden',
@@ -113,8 +113,11 @@ export default function TopFloatingDeck({
   players = [],
   activePlayerId = '',
   selectedLmId: controlledLmId,
+  ownedStampCount = 0,
+  totalStamps = 200,
   onSelectLandmark,
   onCloseDrawers,
+  onOpenStampBook,
   onRefreshPlayers
 }) {
   const [internalLmId, setInternalLmId] = useState(null);
@@ -172,6 +175,12 @@ export default function TopFloatingDeck({
     if (typeof onCloseDrawers === 'function') onCloseDrawers();
     else setLandmarkDrawer(null);
     setLbOpen(true);
+  };
+
+  const handleOpenStamps = () => {
+    if (typeof onCloseDrawers === 'function') onCloseDrawers();
+    else setLandmarkDrawer(null);
+    onOpenStampBook?.();
   };
 
   const renderPlayerRow = (p, idx, group) => {
@@ -235,47 +244,70 @@ export default function TopFloatingDeck({
 
   return (
     <>
-      <section className="top-floating-deck" aria-label="แถบลอยแลนด์มาร์กและอันดับการเงิน">
-        {/* กล่องลอยแลนด์มาร์ก 5 โซน */}
-        <div className="lm-geo-deck" role="group" aria-label="แลนด์มาร์กริมหน้าต่าง 5 โซน">
-          {landmarks.map((lm, i) => {
-            const shape = GEO_SHAPES[lm.id] || GEO_SHAPES.RIVER;
-            const gradId = `lm-grad-${lm.id}`;
-            return (
-              <motion.button
-                key={lm.id}
-                type="button"
-                className={`lm-geo-btn ${lm.owned ? 'owned' : 'empty'}`}
-                style={lm.owned ? { '--lm-icon-glow': shape.glow } : undefined}
-                initial={{ opacity: 0, scale: 0.6, y: -6 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 20, delay: 0.08 + i * 0.045 }}
-                onClick={() => setLandmarkDrawer(lm.id)}
-                title={lm.owned ? `${lm.name} • ${lm.ownerName} (ขั้น ${lm.tier})` : `${lm.name} • ว่าง`}
-                aria-label={`ดูรายละเอียดแลนด์มาร์ก ${lm.name}`}
-              >
-                <svg className="lm-geo-svg" viewBox="0 0 44 44" aria-hidden="true">
-                  <defs>
-                    <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor={lm.owned ? shape.c1 : shape.e1} />
-                      <stop offset="100%" stopColor={lm.owned ? shape.c2 : shape.e2} />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d={shape.d}
-                    fill={`url(#${gradId})`}
-                    stroke={lm.owned ? shape.stroke : '#C9B4A1'}
-                    strokeWidth={lm.owned ? '2.2' : '1.5'}
-                    strokeDasharray={lm.owned ? undefined : '3 2'}
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <span className="lm-geo-emoji">{lm.icon}</span>
-                {lm.owned && lm.tier > 0 && <span className="lm-geo-tier">{lm.tier}</span>}
-                {lm.curtainClosed && <span className="lm-geo-curtain">🪟</span>}
-              </motion.button>
-            );
-          })}
+      <section className="top-floating-deck" aria-label="แถบลอยแลนด์มาร์ก อันดับการเงิน และสมุดแสตมป์">
+        <div className="deck-top-row">
+          {/* กล่องลอยแลนด์มาร์ก 5 โซน */}
+          <div className="lm-geo-deck" role="group" aria-label="แลนด์มาร์กริมหน้าต่าง 5 โซน">
+            {landmarks.map((lm, i) => {
+              const shape = GEO_SHAPES[lm.id] || GEO_SHAPES.RIVER;
+              const gradId = `lm-grad-${lm.id}`;
+              return (
+                <motion.button
+                  key={lm.id}
+                  type="button"
+                  className={`lm-geo-btn ${lm.owned ? 'owned' : 'empty'}`}
+                  style={lm.owned ? { '--lm-icon-glow': shape.glow } : undefined}
+                  initial={{ opacity: 0, scale: 0.6, y: -6 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 20, delay: 0.08 + i * 0.045 }}
+                  onClick={() => setLandmarkDrawer(lm.id)}
+                  title={lm.owned ? `${lm.name} • ${lm.ownerName} (ขั้น ${lm.tier})` : `${lm.name} • ว่าง`}
+                  aria-label={`ดูรายละเอียดแลนด์มาร์ก ${lm.name}`}
+                >
+                  <svg className="lm-geo-svg" viewBox="0 0 44 44" aria-hidden="true">
+                    <defs>
+                      <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor={lm.owned ? shape.c1 : shape.e1} />
+                        <stop offset="100%" stopColor={lm.owned ? shape.c2 : shape.e2} />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d={shape.d}
+                      fill={`url(#${gradId})`}
+                      stroke={lm.owned ? shape.stroke : '#C9B4A1'}
+                      strokeWidth={lm.owned ? '2.2' : '1.5'}
+                      strokeDasharray={lm.owned ? undefined : '3 2'}
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span className="lm-geo-emoji">{lm.icon}</span>
+                  {lm.owned && lm.tier > 0 && <span className="lm-geo-tier">{lm.tier}</span>}
+                  {lm.curtainClosed && <span className="lm-geo-curtain">🪟</span>}
+                </motion.button>
+              );
+            })}
+          </div>
+
+          {/* 📘 ปุ่มลอยเปิดหน้าต่างสมุดแสตมป์แยกอิสระ */}
+          {typeof onOpenStampBook === 'function' && (
+            <button
+              type="button"
+              className="stamp-float-btn"
+              onClick={handleOpenStamps}
+              title={`เปิดสมุดสะสมแสตมป์ (${ownedStampCount}/${totalStamps} ดวง)`}
+              aria-label="เปิดสมุดสะสมแสตมป์"
+            >
+              <span className="stamp-float-icon">
+                <BookOpen {...ICON_BASE} size={14} />
+              </span>
+              <span className="stamp-float-text">
+                <span className="stamp-float-label">สมุดแสตมป์</span>
+                <span className="stamp-float-count">
+                  {ownedStampCount}/{totalStamps}
+                </span>
+              </span>
+            </button>
+          )}
         </div>
 
         {/* แถบลอย Leaderboard */}
@@ -414,7 +446,7 @@ export default function TopFloatingDeck({
         </div>
       </FloatingDrawer>
 
-      {/* 🏆 หน้าต่าง Leaderboard เต็มรูปแบบ (Sunflower Glow & Rose Champagne • ความสูงคงที่ + Pill Slider 4 ช่อง) */}
+      {/* 🏆 หน้าต่าง Leaderboard เต็มรูปแบบ */}
       <PopModal
         isOpen={lbOpen}
         onClose={() => setLbOpen(false)}
@@ -462,7 +494,6 @@ export default function TopFloatingDeck({
           </div>
         </div>
 
-        {/* 🎛️ แถบแท็บเลื่อน 4 ช่องแบบ Smooth Pill Slider */}
         <div className="lb-segment-wrap">
           <div className="lb-segment-track" role="tablist" aria-label="กรองอันดับการเงิน">
             <motion.div
@@ -492,7 +523,6 @@ export default function TopFloatingDeck({
           </div>
         </div>
 
-        {/* 📜 พื้นที่รายการเลื่อนภายในความสูงคงที่ */}
         <div className="lb-body-viewport">
           {(lbTab === 'ALL' || lbTab === 'RICH') && (
             <div className="lb-section-block">

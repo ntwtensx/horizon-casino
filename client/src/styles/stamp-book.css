@@ -1,0 +1,661 @@
+/* ================= Horizon Casino: StampBook Floating Window (Bluebell Magic & Wildflower Cream) ================= */
+
+/* 🎈 1. ปุ่มลอยเปิดสมุดแสตมป์แยกอิสระบนแถบลอย (Desktop 1 แถว / Mobile แนบข้างแลนด์มาร์กไม่กินความสูงเพิ่ม) */
+.deck-top-row {
+  display: contents;
+}
+
+.top-floating-deck .lm-geo-deck {
+  order: 1;
+}
+
+.top-floating-deck .lb-mini-bar {
+  order: 2;
+}
+
+.stamp-float-btn {
+  order: 3;
+  flex-shrink: 0;
+  border: 1.5px solid #b8cef7;
+  background: linear-gradient(135deg, rgba(244, 248, 255, 0.96) 0%, rgba(232, 239, 255, 0.96) 55%, rgba(245, 237, 255, 0.96) 100%);
+  backdrop-filter: blur(8px);
+  border-radius: 18px;
+  padding: 6px 12px;
+  box-shadow:
+    0 6px 18px -6px rgba(96, 130, 214, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  color: #2b4785;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.16s ease;
+}
+
+.stamp-float-btn:hover {
+  transform: translateY(-1.5px);
+  border-color: #8fb3f2;
+  box-shadow: 0 10px 22px -6px rgba(96, 130, 214, 0.44);
+}
+
+.stamp-float-btn:active {
+  transform: scale(0.96);
+}
+
+.stamp-float-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #74a2f2 0%, #9b88eb 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(116, 162, 242, 0.4);
+}
+
+.stamp-float-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.stamp-float-label {
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #5b72a8;
+}
+
+.stamp-float-count {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #263e75;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 📘 2. หน้าต่างลอยสมุดแสตมป์ (ความสูงคงที่ นิ่งสนิททุกหมวด) */
+.modal-card.sb-floating-modal {
+  width: min(720px, calc(100vw - 24px));
+  height: min(670px, 89dvh);
+  max-height: 89dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 26px;
+  border: 1.5px solid rgba(182, 206, 248, 0.92);
+  background: linear-gradient(168deg, #fcfdff 0%, #f4f8ff 48%, #faf6ff 100%);
+  box-shadow:
+    0 26px 64px -16px rgba(56, 86, 166, 0.3),
+    0 0 0 1px rgba(255, 255, 255, 0.9) inset;
+}
+
+/* ส่วนหัว Bluebell Magic & Wildflower */
+.sb-hero-header {
+  position: relative;
+  flex-shrink: 0;
+  padding: 16px 20px 13px;
+  overflow: hidden;
+  background: linear-gradient(125deg, #e5efff 0%, #ede6ff 48%, #ffeaf4 82%, #e6f8ec 100%);
+  border-bottom: 1px solid rgba(190, 208, 245, 0.7);
+}
+
+.sb-hero-header::before,
+.sb-hero-header::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(18px);
+}
+
+.sb-hero-header::before {
+  width: 150px;
+  height: 150px;
+  top: -58px;
+  right: -24px;
+  background: rgba(155, 184, 244, 0.45);
+}
+
+.sb-hero-header::after {
+  width: 120px;
+  height: 120px;
+  bottom: -60px;
+  left: -18px;
+  background: rgba(213, 242, 213, 0.55);
+}
+
+.sb-hero-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sb-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 800;
+  color: #3657a6;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(164, 192, 242, 0.82);
+  margin-bottom: 5px;
+}
+
+.sb-hero-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #24396b;
+  line-height: 1.28;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.sb-hero-sub {
+  margin: 3px 0 0;
+  font-size: 0.75rem;
+  color: #536999;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(168, 192, 240, 0.85);
+  background: rgba(255, 255, 255, 0.88);
+  color: #344e8c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.sb-close-btn:hover {
+  background: #ffffff;
+  transform: scale(1.07);
+}
+
+.sb-progress-row {
+  position: relative;
+  z-index: 1;
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sb-progress-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(177, 200, 242, 0.75);
+  overflow: hidden;
+}
+
+.sb-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6e9ef2 0%, #9f8ae8 52%, #e68ec0 100%);
+}
+
+.sb-progress-pct {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #345299;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 🏷️ 3. แถบหมวดหมู่ 7 แท็บ (ภาษาไทยครบทุกหมวด + จำนวนเก็บแล้ว/ทั้งหมด) */
+.sb-toolbar {
+  flex-shrink: 0;
+  padding: 10px 16px;
+  background: rgba(255, 255, 255, 0.76);
+  border-bottom: 1px solid rgba(206, 220, 246, 0.75);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sb-cat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sb-cat-tab {
+  border: 1.5px solid #dce6fa;
+  background: #f5f8ff;
+  color: #4f6494;
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 0.73rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: transform 0.14s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sb-cat-tab:hover {
+  border-color: #b5ccf5;
+  background: #edf3ff;
+  transform: translateY(-1px);
+}
+
+.sb-cat-tab.is-active {
+  border-color: transparent;
+  background: linear-gradient(135deg, #6594ec 0%, #927ee6 58%, #cf84be 100%);
+  color: #ffffff;
+  box-shadow: 0 5px 14px -4px rgba(101, 148, 236, 0.52);
+}
+
+.sb-cat-tab-num {
+  font-size: 0.64rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(79, 100, 148, 0.12);
+  color: #4a6091;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-cat-tab.is-active .sb-cat-tab-num {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+
+/* แถบค้นหา + กรองสถานะ */
+.sb-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.sb-search-box {
+  position: relative;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.sb-search-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #7b8fb8;
+  pointer-events: none;
+}
+
+.sb-search-input {
+  width: 100%;
+  padding: 8px 12px 8px 34px;
+  border-radius: 12px;
+  border: 1.5px solid #dbe5f8;
+  background: #ffffff;
+  color: #24396b;
+  font-size: 0.78rem;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sb-search-input::placeholder {
+  color: #93a3c4;
+}
+
+.sb-search-input:focus {
+  border-color: #7da6f0;
+  box-shadow: 0 0 0 3px rgba(125, 166, 240, 0.18);
+}
+
+.sb-status-group {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: #edf2fc;
+  border: 1px solid #d7e3f8;
+  gap: 2px;
+}
+
+.sb-status-btn {
+  border: none;
+  background: transparent;
+  color: #556b9c;
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sb-status-btn.is-active {
+  background: #ffffff;
+  color: #30509e;
+  box-shadow: 0 2px 6px rgba(68, 100, 176, 0.16);
+}
+
+/* 🃏 4. พื้นที่กริดแสตมป์ (จัดเรียงเท่ากันเป๊ะทุกใบ เลข 001 - 200 และป้ายหมวดไม่เบี้ยว) */
+.sb-body-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 13px 16px 18px;
+  scrollbar-width: thin;
+  scrollbar-color: #bfd2f5 transparent;
+}
+
+.sb-body-viewport::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sb-body-viewport::-webkit-scrollbar-thumb {
+  background: #bfd2f5;
+  border-radius: 999px;
+}
+
+.sb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* โครงสร้างการ์ดเดียวกัน 100% ทั้งตอนล็อกและตอนปลดล็อก */
+.sb-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 17px;
+  padding: 10px 10px 11px;
+  min-height: 142px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  transition: transform 0.16s ease, box-shadow 0.18s ease;
+}
+
+.sb-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.sb-card.is-locked {
+  background: linear-gradient(155deg, #f8fafe 0%, #f1f5fc 100%);
+  border: 1.5px dashed #cad7ef;
+  opacity: 0.86;
+}
+
+.sb-card.is-owned[data-tone] {
+  background: var(--t-bg);
+  border: 1.5px solid var(--t-bd);
+  box-shadow:
+    0 6px 18px -6px var(--t-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.sb-card.is-owned[data-tone]:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -5px var(--t-glow);
+}
+
+.sb-card.is-owned[data-tone]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 16% 14%, rgba(255, 255, 255, 0.78) 0%, transparent 48%),
+    radial-gradient(circle at 88% 88%, var(--t-leaf, var(--t-glow)) 0%, transparent 56%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* แถวบนสุด: ซ้าย = เลข #001-#200 • ขวา = ป้ายหมวด (ขนาดและกรอบเท่ากันเป๊ะทั้ง 2 สถานะ) */
+.sb-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 22px;
+}
+
+.sb-serial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.sb-card.is-locked .sb-serial {
+  background: #e5ecf9;
+  color: #60749e;
+  border: 1px solid #d1ddf3;
+}
+
+.sb-card.is-owned .sb-serial {
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--t-fg);
+  border: 1px solid var(--t-bd);
+}
+
+.sb-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.sb-card.is-locked .sb-cat-pill {
+  background: #ebf0fa;
+  color: #687ba3;
+  border: 1px solid #d5e0f4;
+}
+
+.sb-card.is-owned .sb-cat-pill {
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--t-fg);
+  border: 1px solid var(--t-bd);
+}
+
+/* แถวไอคอน + ชื่อแสตมป์ (กล่องไอคอน 38x38 เท่ากันเป๊ะไม่เบี้ยว) */
+.sb-card-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sb-icon-box {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 1.32rem;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+.sb-card.is-locked .sb-icon-box {
+  background: #e8eef9;
+  border: 1px solid #d3dff4;
+  color: #7d90b8;
+}
+
+.sb-card.is-owned .sb-icon-box {
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid var(--t-bd);
+  box-shadow: 0 3px 8px -3px var(--t-glow);
+}
+
+.sb-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.79rem;
+  font-weight: 800;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.sb-card.is-locked .sb-title {
+  color: #7082a8;
+}
+
+.sb-card.is-owned .sb-title {
+  color: var(--t-fg);
+}
+
+/* คำอธิบายด้านล่าง */
+.sb-desc {
+  font-size: 0.68rem;
+  line-height: 1.42;
+  word-break: break-word;
+  margin-top: auto;
+}
+
+.sb-card.is-locked .sb-desc {
+  color: #8293b5;
+}
+
+.sb-card.is-owned .sb-desc {
+  color: #4c3b46;
+}
+
+@media (max-width: 680px) {
+  .deck-top-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .deck-top-row .lm-geo-deck {
+    flex: 1;
+    min-width: 0;
+    order: 0;
+  }
+
+  .deck-top-row .stamp-float-btn {
+    order: 0;
+    padding: 5px 9px;
+    border-radius: 15px;
+    gap: 5px;
+  }
+
+  .stamp-float-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+  }
+
+  .stamp-float-label {
+    font-size: 0.58rem;
+  }
+
+  .stamp-float-count {
+    font-size: 0.7rem;
+  }
+
+  .modal-card.sb-floating-modal {
+    height: min(630px, 90dvh);
+    max-height: 90dvh;
+    border-radius: 22px;
+  }
+
+  .sb-hero-header {
+    padding: 14px 15px 11px;
+  }
+
+  .sb-toolbar {
+    padding: 9px 12px;
+    gap: 7px;
+  }
+
+  .sb-cat-tab {
+    padding: 5px 8px;
+    font-size: 0.68rem;
+  }
+
+  .sb-body-viewport {
+    padding: 11px 12px 15px;
+  }
+
+  .sb-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .sb-card {
+    min-height: 134px;
+    padding: 9px 9px 10px;
+  }
+
+  .sb-icon-box {
+    width: 34px;
+    height: 34px;
+    font-size: 1.18rem;
+  }
+
+  .sb-title {
+    font-size: 0.74rem;
+  }
+
+  .sb-desc {
+    font-size: 0.64rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .stamp-float-label {
+    display: none;
+  }
+
+  .sb-serial,
+  .sb-cat-pill {
+    font-size: 0.58rem;
+    padding: 0 5px;
+  }
+}
