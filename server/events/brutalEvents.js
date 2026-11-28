@@ -6,11 +6,12 @@ const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
 // หมวดแสตมป์ใหม่ที่ 6
+// หมวดแสตมป์ใหม่ที่ 6
 const CHAOS_CATEGORY_META = {
   id: 'CHAOS',
-  label: 'ดุดันสายโหด',
-  shortLabel: 'ดุดัน',
-  icon: '🔥'
+  label: 'ตลาดมืดคาเฟ่',
+  shortLabel: 'ตลาดมืด',
+  icon: '🗝️'
 };
 
 // สารบัญแสตมป์หมวด CHAOS ครบทั้ง 42 ดวง (BR_01–BR_12 = เก็บตก 12 อีเวนท์โหดเดิม, BR_13–BR_42 = 30 อีเวนท์ใหม่)

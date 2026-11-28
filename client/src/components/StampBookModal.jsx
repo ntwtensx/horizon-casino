@@ -10,7 +10,7 @@ import {
   Shuffle,
   Rainbow,
   Receipt,
-  Flame,
+  KeyRound,
   Layers
 } from 'lucide-react';
 import { FOIL_TONES, resolveStampTone } from '../utils/eventTones';
@@ -22,7 +22,7 @@ const FALLBACK_CATEGORIES = [
   { id: 'ABSURD', label: 'ตรรกะวิบัติ' },
   { id: 'BOON', label: 'ลาภลอย' },
   { id: 'EXPENSE', label: 'รายจ่าย' },
-  { id: 'CHAOS', label: 'ดุดัน' }
+  { id: 'CHAOS', label: 'ตลาดมืด' }
 ];
 
 const CATEGORY_ICON_MAP = {
@@ -32,7 +32,7 @@ const CATEGORY_ICON_MAP = {
   ABSURD: Shuffle,
   BOON: Rainbow,
   EXPENSE: Receipt,
-  CHAOS: Flame
+  CHAOS: KeyRound
 };
 
 function getCategoryIcon(catId) {
