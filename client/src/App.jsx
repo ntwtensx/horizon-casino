@@ -32,6 +32,7 @@ import {
   getUnixSeconds,
   useNowTick
 } from './utils/timeFormat';
+import AlestiaBackdrop from './components/AlestiaBackdrop.jsx';
 import CafeParticles from './components/CafeParticles.jsx';
 import TopFloatingDeck from './components/TopFloatingDeck.jsx';
 import AuthModal from './components/AuthModal.jsx';
@@ -446,6 +447,7 @@ export default function App() {
 
   return (
     <>
+      <AlestiaBackdrop mood={particleMood} spinPhase={spinPhase} spinResult={spinResult} />
       <CafeParticles mood={particleMood} landmarks={landmarks} />
 
       <div className="cafe-app">
