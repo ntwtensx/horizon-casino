@@ -1,11 +1,11 @@
-/* ================= Horizon Casino: Courtroom Duel (ปุ่มถือการ์ด • หน้าต่างเลือกจำเลย • ศาลลอยปิดไม่ได้) ================= */
+/* ================= Horizon Casino: Courtroom Duel (Pastel • Steady Frame • Impact & Fast Particles) ================= */
 
 /* ⚖️ ปุ่มถือการ์ดหมายศาลเรืองแสงบนแถบบน */
 .court-card-top-btn {
   position: relative;
-  border: 1.5px solid #d98e46;
-  background: linear-gradient(135deg, #fff5dc 0%, #f9d68c 55%, #f5b963 100%);
-  color: #6b3806;
+  border: 1.5px solid #e0a366;
+  background: linear-gradient(135deg, #fff7e2 0%, #fae0a5 55%, #f5c97f 100%);
+  color: #6b3d0e;
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 0.74rem;
@@ -15,7 +15,7 @@
   align-items: center;
   gap: 4px;
   white-space: nowrap;
-  box-shadow: 0 3px 12px rgba(227, 158, 56, 0.36);
+  box-shadow: 0 3px 12px rgba(227, 167, 76, 0.34);
   animation: courtCardGlow 2.2s ease-in-out infinite;
   transition: transform 0.15s ease;
 }
@@ -31,14 +31,14 @@
 }
 
 @keyframes courtCardGlow {
-  0%, 100% { box-shadow: 0 3px 10px rgba(227, 158, 56, 0.34); }
-  50% { box-shadow: 0 0 16px rgba(235, 145, 52, 0.68), 0 0 0 2px rgba(255, 224, 148, 0.7); }
+  0%, 100% { box-shadow: 0 3px 10px rgba(227, 167, 76, 0.32); }
+  50% { box-shadow: 0 0 16px rgba(235, 160, 72, 0.62), 0 0 0 2px rgba(255, 229, 166, 0.75); }
 }
 
 .btn-court-drawer {
-  background: linear-gradient(135deg, #fff4d6 0%, #fad692 100%);
-  border-color: #dfa347;
-  color: #6b3806;
+  background: linear-gradient(135deg, #fff5dc 0%, #fadba2 100%);
+  border-color: #e0ad5c;
+  color: #6b3d0e;
 }
 
 /* ================= หน้าต่างเลือกเป้าหมายยื่นหมายศาล ================= */
@@ -46,7 +46,7 @@
   position: fixed;
   inset: 0;
   z-index: 160;
-  background: rgba(54, 36, 32, 0.56);
+  background: rgba(64, 46, 44, 0.52);
   backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
@@ -57,10 +57,10 @@
 .court-picker-card {
   width: min(500px, 100%);
   max-height: 88dvh;
-  background: linear-gradient(165deg, #fffdf9 0%, #f8efe4 100%);
-  border: 2px solid #dfa347;
+  background: linear-gradient(165deg, #fffdf9 0%, #f8f0e8 100%);
+  border: 2px solid #e2b46b;
   border-radius: 24px;
-  box-shadow: 0 24px 60px rgba(54, 36, 32, 0.34);
+  box-shadow: 0 24px 60px rgba(64, 46, 44, 0.3);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -68,8 +68,8 @@
 
 .court-picker-header {
   padding: 13px 16px;
-  background: linear-gradient(135deg, #fffaf0 0%, #fbe9c5 100%);
-  border-bottom: 1.5px solid #ead1a5;
+  background: linear-gradient(135deg, #fffaf0 0%, #fcecd0 100%);
+  border-bottom: 1.5px solid #edd6b2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -88,13 +88,13 @@
   gap: 6px;
   font-size: 0.96rem;
   font-weight: 800;
-  color: #6b3806;
+  color: #6b3d0e;
 }
 
 .court-picker-sub {
   font-size: 0.72rem;
   font-weight: 600;
-  color: #8c6239;
+  color: #8c6642;
 }
 
 .court-picker-body {
@@ -108,9 +108,9 @@
 .court-picker-error {
   padding: 8px 12px;
   border-radius: 12px;
-  background: #fcecef;
-  border: 1px solid #e69aa6;
-  color: #a82b41;
+  background: #fdeef1;
+  border: 1px solid #edb0be;
+  color: #a33851;
   font-size: 0.76rem;
   font-weight: 700;
   text-align: center;
@@ -139,18 +139,18 @@
   padding: 10px 12px;
   border-radius: 16px;
   background: #fffdf9;
-  border: 1.5px solid #e3d0bc;
+  border: 1.5px solid #e6d5c3;
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
 .court-target-row:hover {
-  border-color: #d9a066;
+  border-color: #dfa978;
 }
 
 .court-target-row.is-boss {
-  background: linear-gradient(135deg, #fff5f7 0%, #fde2e8 48%, #ffefd6 100%);
-  border: 1.8px solid #df788e;
-  box-shadow: 0 6px 18px -6px rgba(212, 85, 114, 0.32);
+  background: linear-gradient(135deg, #fff6f8 0%, #fce3ea 50%, #fff2df 100%);
+  border: 1.8px solid #eba0b4;
+  box-shadow: 0 6px 18px -6px rgba(235, 148, 170, 0.34);
 }
 
 .court-target-avatar-wrap {
@@ -165,7 +165,7 @@
   height: 40px;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid #cfa282;
+  border: 2px solid #d4ab8e;
 }
 
 .court-online-dot {
@@ -175,12 +175,12 @@
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: #27ae60;
+  background: #48b878;
   border: 2px solid #fffdf9;
 }
 
 .court-online-dot.is-boss {
-  background: #e03e5a;
+  background: #e86f8c;
 }
 
 .court-target-info {
@@ -206,7 +206,7 @@
   font-weight: 800;
   padding: 1px 7px;
   border-radius: 999px;
-  background: #c82a49;
+  background: #e26a87;
   color: #ffffff;
 }
 
@@ -226,14 +226,14 @@
   font-size: 0.76rem;
   font-weight: 800;
   color: #ffffff;
-  background: linear-gradient(135deg, #e05c72 0%, #b82d49 100%);
+  background: linear-gradient(135deg, #ee829c 0%, #db5e7e 100%);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   white-space: nowrap;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(184, 45, 73, 0.28);
+  box-shadow: 0 4px 12px rgba(219, 94, 126, 0.28);
   transition: transform 0.14s ease, opacity 0.14s ease;
 }
 
@@ -247,7 +247,7 @@
 }
 
 .court-sue-btn.boss-btn {
-  background: linear-gradient(135deg, #c82a49 0%, #7d1b4a 100%);
+  background: linear-gradient(135deg, #e57292 0%, #b565a7 100%);
 }
 
 .court-empty-online {
@@ -261,12 +261,12 @@
   line-height: 1.45;
 }
 
-/* ================= หน้าต่างศาลลอยบังคับ (ปิดไม่ได้ระหว่างสู้คดี) ================= */
+/* ================= หน้าต่างศาลลอยบังคับ (นิ่งสนิท • โทนพาสเทลละมุน) ================= */
 .court-duel-overlay {
   position: fixed;
   inset: 0;
   z-index: 220;
-  background: radial-gradient(circle at 50% 35%, rgba(62, 34, 42, 0.74), rgba(30, 18, 24, 0.88));
+  background: radial-gradient(circle at 50% 35%, rgba(72, 48, 56, 0.68), rgba(38, 26, 34, 0.84));
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
@@ -279,25 +279,24 @@
 .court-duel-modal {
   position: relative;
   width: min(560px, 100%);
-  max-height: 94dvh;
-  overflow-y: auto;
-  background: linear-gradient(165deg, #fffdf9 0%, #f8efe6 100%);
-  border: 2.5px solid #e2a944;
+  background: linear-gradient(165deg, #fffdf9 0%, #f9f2ea 100%);
+  border: 2.5px solid #e6ba6e;
   border-radius: 26px;
   box-shadow:
-    0 28px 70px rgba(18, 10, 14, 0.55),
-    0 0 0 4px rgba(255, 224, 152, 0.2);
+    0 28px 70px rgba(28, 16, 22, 0.48),
+    0 0 0 4px rgba(255, 232, 178, 0.24);
   padding: 14px 16px 16px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 10px;
+  transition: border-color 0.28s ease, box-shadow 0.28s ease;
 }
 
 .court-duel-modal.is-sudden-death {
-  border-color: #e03e5a;
+  border-color: #ef869e;
   box-shadow:
-    0 28px 70px rgba(18, 10, 14, 0.6),
-    0 0 28px rgba(235, 62, 92, 0.55);
+    0 28px 70px rgba(28, 16, 22, 0.52),
+    0 0 28px rgba(244, 134, 160, 0.56);
 }
 
 .court-duel-header {
@@ -313,9 +312,9 @@
   gap: 5px;
   padding: 4px 11px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #fff3cf 0%, #fad88c 100%);
-  border: 1px solid #df9f36;
-  color: #6b3806;
+  background: linear-gradient(135deg, #fff6db 0%, #fbe2a6 100%);
+  border: 1px solid #e3b25a;
+  color: #6e4110;
   font-size: 0.74rem;
   font-weight: 800;
 }
@@ -323,17 +322,17 @@
 .court-lock-note {
   font-size: 0.68rem;
   font-weight: 700;
-  color: #a64355;
-  background: #fcecef;
-  border: 1px solid #ecb0bc;
+  color: #a64a60;
+  background: #fdeef2;
+  border: 1px solid #f0bcc9;
   padding: 3px 9px;
   border-radius: 999px;
   white-space: nowrap;
 }
 
-/* ป้ายค่าเสียหาย & ตัวคูณเรียลไทม์ */
+/* ป้ายค่าเสียหาย & ตัวคูณเรียลไทม์ (ล็อกความกว้างตัวเลขไม่ให้ดิ้น) */
 .court-stake-panel {
-  background: linear-gradient(135deg, #4a302d 0%, #2e1d22 100%);
+  background: linear-gradient(135deg, #543b3a 0%, #3a2730 100%);
   color: #fffdf9;
   border-radius: 18px;
   padding: 10px 14px;
@@ -341,7 +340,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border: 1.5px solid #d49c42;
+  border: 1.5px solid #deb168;
 }
 
 .court-stake-left {
@@ -353,17 +352,18 @@
 .court-stake-label {
   font-size: 0.66rem;
   font-weight: 600;
-  color: #f3d7a4;
+  color: #f6e0b5;
 }
 
 .court-stake-amount {
-  font-size: clamp(1.25rem, 4vw, 1.65rem);
+  font-size: clamp(1.25rem, 4vw, 1.6rem);
   font-weight: 900;
-  color: #ffd86b;
+  color: #ffe28a;
   line-height: 1.1;
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .court-stake-right {
@@ -376,9 +376,9 @@
 .court-mult-pill {
   padding: 2px 9px;
   border-radius: 999px;
-  background: rgba(255, 216, 107, 0.18);
-  border: 1px solid rgba(255, 216, 107, 0.5);
-  color: #ffe38f;
+  background: rgba(255, 226, 138, 0.18);
+  border: 1px solid rgba(255, 226, 138, 0.48);
+  color: #ffeaab;
   font-size: 0.76rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -386,13 +386,14 @@
 
 .court-clicks-meta {
   font-size: 0.66rem;
-  color: #e4cfc8;
+  color: #ebd9d4;
+  font-variant-numeric: tabular-nums;
 }
 
-/* แถบคู่กรณี โจทก์ vs จำเลย */
+/* แถบคู่กรณี โจทก์ (พาสเทลชมพูซากุระ) vs จำเลย (พาสเทลฟ้าฟอร์เก็ตมีน็อต) */
 .court-versus-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
 }
@@ -408,19 +409,19 @@
 }
 
 .court-fighter-card.side-plaintiff {
-  background: linear-gradient(135deg, #fff1f4 0%, #ffd8e2 100%);
-  border-color: #e6869f;
+  background: linear-gradient(135deg, #fff5f8 0%, #ffe0ea 100%);
+  border-color: #f2a9be;
 }
 
 .court-fighter-card.side-defendant {
   flex-direction: row-reverse;
   text-align: right;
-  background: linear-gradient(135deg, #eef6ff 0%, #cde2ff 100%);
-  border-color: #7aaef0;
+  background: linear-gradient(135deg, #f2f8ff 0%, #dcecff 100%);
+  border-color: #9ec5f5;
 }
 
 .court-fighter-card.is-me {
-  box-shadow: 0 0 0 2.5px rgba(227, 167, 59, 0.75);
+  box-shadow: 0 0 0 2.5px rgba(235, 182, 86, 0.78);
 }
 
 .court-fighter-avatar {
@@ -442,16 +443,15 @@
 .court-fighter-role {
   font-size: 0.62rem;
   font-weight: 800;
-  opacity: 0.85;
 }
 
-.side-plaintiff .court-fighter-role { color: #a62445; }
-.side-defendant .court-fighter-role { color: #1c4f94; }
+.side-plaintiff .court-fighter-role { color: #a63d5b; }
+.side-defendant .court-fighter-role { color: #2c5f9e; }
 
 .court-fighter-name {
   font-size: 0.8rem;
   font-weight: 800;
-  color: #3f2b27;
+  color: #46332f;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -460,77 +460,107 @@
 .court-fighter-stat {
   font-size: 0.68rem;
   font-weight: 700;
-  color: #6b534b;
+  color: #786059;
+  font-variant-numeric: tabular-nums;
 }
 
 .court-vs-center {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  gap: 3px;
   font-size: 0.78rem;
   font-weight: 900;
   color: #8c5a4d;
 }
 
 .court-timer-pill {
+  min-width: 48px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 3px;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: #fffdf9;
-  border: 1.5px solid #cfa282;
+  border: 1.5px solid #d9b598;
   color: #4a3531;
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
 
 .court-timer-pill.urgent {
-  background: #e03e5a;
-  border-color: #b51f3b;
+  background: #ee7590;
+  border-color: #d65474;
   color: #ffffff;
-  animation: urgentPulse 0.45s ease-in-out infinite alternate;
 }
 
-@keyframes urgentPulse {
-  from { transform: scale(1); }
-  to { transform: scale(1.09); }
+/* 🔒 ช่องจองความสูงคงที่สำหรับแบนเนอร์แจ้งเตือน (ไม่ทำให้หน้าต่างกระตุกขึ้นลงเวลาข้อความสลับไปมา) */
+.court-alert-slot {
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
 }
 
-/* แถบแจ้งเตือนสกิลบอส / Sudden Death */
 .court-alert-banner {
-  padding: 6px 12px;
-  border-radius: 12px;
-  font-size: 0.76rem;
+  width: 100%;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 0.73rem;
   font-weight: 800;
   text-align: center;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .court-alert-banner.sudden {
-  background: linear-gradient(90deg, #e03e5a 0%, #f08a24 50%, #e03e5a 100%);
+  background: linear-gradient(90deg, #f27e99 0%, #f5b068 50%, #f27e99 100%);
   color: #ffffff;
+  box-shadow: 0 3px 10px rgba(242, 126, 153, 0.35);
 }
 
 .court-alert-banner.boss-taunt {
-  background: linear-gradient(90deg, #5e2469 0%, #b82d57 100%);
-  color: #ffe8a3;
+  background: linear-gradient(90deg, #986bb8 0%, #de7a9e 100%);
+  color: #fff8e6;
+}
+
+.court-alert-banner.idle-tip {
+  background: rgba(245, 236, 226, 0.78);
+  color: #8b7269;
+  border: 1px dashed #dfcbb7;
+  font-weight: 700;
+}
+
+/* 🔒 โซนเวทีกลางความสูงคงที่ กันหน้าต่างยืดหดตอนสลับเฟส */
+.court-stage-slot {
+  min-height: 224px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 /* ================= โซนกดพร้อม ================= */
 .court-ready-box {
+  min-height: 224px;
   background: #fffdf9;
-  border: 1.5px dashed #cfa282;
+  border: 1.5px dashed #d9b69a;
   border-radius: 18px;
   padding: 16px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
   gap: 10px;
 }
@@ -570,9 +600,9 @@
 }
 
 .court-ready-pill.is-ready {
-  background: #eaf6ee;
-  color: #1f7342;
-  border-color: #88cba0;
+  background: #eaf7ee;
+  color: #247848;
+  border-color: #98d4ae;
 }
 
 .court-big-ready-btn {
@@ -581,7 +611,7 @@
   padding: 13px 20px;
   border-radius: 16px;
   border: none;
-  background: linear-gradient(135deg, #32a866 0%, #1d7a47 100%);
+  background: linear-gradient(135deg, #5bc084 0%, #3d9b65 100%);
   color: #ffffff;
   font-size: 1rem;
   font-weight: 900;
@@ -590,7 +620,7 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  box-shadow: 0 10px 24px rgba(29, 122, 71, 0.34);
+  box-shadow: 0 10px 22px rgba(61, 155, 101, 0.3);
   transition: transform 0.14s ease;
 }
 
@@ -599,17 +629,17 @@
 }
 
 .court-big-ready-btn:disabled {
-  background: #b9cabf;
+  background: #bfd0c5;
   box-shadow: none;
   cursor: default;
 }
 
 /* ================= โซนนับถอยหลัง 3 - 2 - 1 ================= */
 .court-countdown-stage {
-  min-height: 185px;
+  min-height: 224px;
   border-radius: 20px;
-  background: radial-gradient(circle at center, #fff6dc 0%, #f5e2c4 100%);
-  border: 2px solid #e2a944;
+  background: radial-gradient(circle at center, #fff7e4 0%, #fae7cc 100%);
+  border: 2px solid #e6ba6e;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -621,41 +651,66 @@
   font-size: 4.5rem;
   font-weight: 900;
   line-height: 1;
-  color: #c82a49;
-  text-shadow: 0 6px 20px rgba(200, 42, 73, 0.28);
+  color: #e46c8a;
+  text-shadow: 0 6px 20px rgba(228, 108, 138, 0.28);
 }
 
 .court-countdown-sub {
   font-size: 0.88rem;
   font-weight: 800;
-  color: #6b3806;
+  color: #6e4110;
 }
 
-/* ================= สนามรัวคลิกดันสี (Tug-of-War Arena) ================= */
+/* ================= สนามรัวคลิกดันสี (พาสเทล + อนูภาคสีวิ่งเร็ว + เอฟเฟคกระแทก) ================= */
 .court-arena-wrap {
+  position: relative;
+  min-height: 224px;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 10px;
+}
+
+.court-tug-track-shell {
+  position: relative;
+  width: 100%;
+  height: 62px;
+  border-radius: 17px;
 }
 
 .court-tug-track {
   position: relative;
   width: 100%;
-  height: 54px;
-  border-radius: 16px;
+  height: 100%;
+  border-radius: 17px;
   overflow: hidden;
-  border: 2.5px solid #4a3531;
-  background: linear-gradient(90deg, #3b82f6 0%, #1d4ed8 100%);
-  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.24);
+  border: 2.5px solid #634844;
+  /* ฝั่งจำเลย: ฟ้าพาสเทลฟอร์เก็ตมีน็อต */
+  background: linear-gradient(90deg, #a7d1ff 0%, #7cb4f7 52%, #66a0ee 100%);
+  box-shadow:
+    inset 0 3px 10px rgba(45, 74, 118, 0.18),
+    0 6px 18px -6px rgba(99, 72, 68, 0.24);
 }
 
+/* ฝั่งโจทก์: ชมพูซากุระ-พีชพาสเทล */
 .court-tug-plaintiff-fill {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
-  background: linear-gradient(90deg, #c82a49 0%, #f05a7e 100%);
-  box-shadow: 4px 0 18px rgba(255, 255, 255, 0.55);
+  background: linear-gradient(90deg, #ee7c9a 0%, #f7a2b8 58%, #ffc3d3 100%);
+  box-shadow: 4px 0 20px rgba(255, 255, 255, 0.72);
+  z-index: 1;
+}
+
+/* แคนวาสอนูภาคสีวิ่งเร็วๆ รัวๆ + ประกายปะทะ 60fps */
+.court-clash-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .court-tug-mid-mark {
@@ -664,26 +719,76 @@
   bottom: 0;
   left: 50%;
   width: 2px;
-  background: rgba(255, 255, 255, 0.45);
-  z-index: 2;
+  background: rgba(255, 255, 255, 0.55);
+  z-index: 3;
   pointer-events: none;
+}
+
+/* เส้นแสงปะทะและคลื่นกระแทกตรงรอยต่อสองสี */
+.court-clash-seam {
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  width: 6px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), #ffffff 50%, rgba(255, 255, 255, 0.4));
+  box-shadow: 0 0 14px 3px rgba(255, 246, 212, 0.92);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.court-clash-shockwave {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 16px rgba(255, 232, 168, 0.95);
+  transform: translate(-50%, -50%) scale(0.5);
+  z-index: 4;
+  pointer-events: none;
+  animation: clashShockRing 0.34s cubic-bezier(0.16, 0.88, 0.32, 1) forwards;
+}
+
+.court-clash-flash {
+  position: absolute;
+  top: 50%;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(255, 232, 168, 0.65) 45%, transparent 72%);
+  transform: translate(-50%, -50%) scale(0.4);
+  z-index: 4;
+  pointer-events: none;
+  animation: clashFlashPop 0.24s ease-out forwards;
+}
+
+@keyframes clashShockRing {
+  0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.55); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.95); }
+}
+
+@keyframes clashFlashPop {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.7); }
 }
 
 .court-tug-clash-pin {
   position: absolute;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   background: #fffdf9;
-  border: 2.5px solid #4a3531;
+  border: 2.5px solid #634844;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1rem;
-  z-index: 4;
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.34);
+  font-size: 1.04rem;
+  z-index: 6;
+  box-shadow: 0 3px 12px rgba(64, 42, 38, 0.34);
   pointer-events: none;
 }
 
@@ -694,19 +799,20 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.82rem;
+  font-size: 0.86rem;
   font-weight: 900;
   color: #ffffff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-  z-index: 3;
+  text-shadow: 0 1px 4px rgba(58, 38, 44, 0.42);
+  font-variant-numeric: tabular-nums;
+  z-index: 5;
   pointer-events: none;
 }
 
-/* ปุ่มพื้นที่สแปมคลิกขนาดใหญ่ (กันซูมมือถือ 100%) */
+/* ปุ่มพื้นที่สแปมคลิกขนาดใหญ่ (กรอบนอกตรึงนิ่ง 100% • อนูภาคเส้นแสงวิ่งในปุ่ม + กระแทกข้างใน) */
 .court-spam-pad {
   position: relative;
   width: 100%;
-  min-height: 152px;
+  height: 150px;
   border-radius: 20px;
   border: 3px solid transparent;
   color: #ffffff;
@@ -720,94 +826,167 @@
   justify-content: center;
   gap: 5px;
   padding: 14px;
-  transition: transform 0.05s ease;
 }
 
 .court-spam-pad.for-plaintiff {
-  background: radial-gradient(circle at 50% 30%, #f56589 0%, #c82a49 70%, #991b36 100%);
-  border-color: #ffd1dc;
-  box-shadow: 0 12px 28px rgba(200, 42, 73, 0.42);
+  background: radial-gradient(circle at 50% 25%, #fba9be 0%, #f0829e 58%, #de6a88 100%);
+  border-color: #ffe3ec;
+  box-shadow: 0 12px 26px rgba(235, 126, 154, 0.38);
 }
 
 .court-spam-pad.for-defendant {
-  background: radial-gradient(circle at 50% 30%, #60a5fa 0%, #2563eb 70%, #1d4ed8 100%);
-  border-color: #cfe4ff;
-  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.42);
+  background: radial-gradient(circle at 50% 25%, #a3ceff 0%, #7bb3f5 58%, #5f9be8 100%);
+  border-color: #e0f0ff;
+  box-shadow: 0 12px 26px rgba(108, 166, 238, 0.38);
 }
 
-.court-spam-pad:active {
-  transform: scale(0.975);
+/* ชั้นอนูภาคเส้นความเร็ววิ่งพุ่งในปุ่มกด */
+.court-pad-speedlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.36;
+  background-size: 160px 100%;
+}
+
+.for-plaintiff .court-pad-speedlines {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 28px,
+    rgba(255, 255, 255, 0.55) 28px 46px,
+    transparent 46px 76px,
+    rgba(255, 235, 200, 0.45) 76px 88px
+  );
+  animation: speedRushRight 0.38s linear infinite;
+}
+
+.for-defendant .court-pad-speedlines {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 28px,
+    rgba(255, 255, 255, 0.55) 28px 46px,
+    transparent 46px 76px,
+    rgba(225, 245, 255, 0.48) 76px 88px
+  );
+  animation: speedRushLeft 0.38s linear infinite;
+}
+
+@keyframes speedRushRight {
+  from { background-position: 0 0; }
+  to { background-position: 160px 0; }
+}
+
+@keyframes speedRushLeft {
+  from { background-position: 160px 0; }
+  to { background-position: 0 0; }
+}
+
+.court-spam-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+  transition: transform 0.05s ease;
+}
+
+.court-spam-pad:active .court-spam-inner {
+  transform: scale(0.95);
 }
 
 .court-spam-headline {
-  font-size: clamp(1.15rem, 3.8vw, 1.48rem);
+  font-size: clamp(1.12rem, 3.8vw, 1.44rem);
   font-weight: 900;
   letter-spacing: 0.02em;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  pointer-events: none;
+  text-shadow: 0 2px 8px rgba(68, 36, 48, 0.28);
 }
 
 .court-spam-hint {
   font-size: 0.74rem;
   font-weight: 700;
-  opacity: 0.92;
+  opacity: 0.95;
+  text-shadow: 0 1px 4px rgba(68, 36, 48, 0.22);
+}
+
+/* วงแหวนกระแทกและตัวเลขลอยตอนแตะปุ่ม */
+.court-tap-ripple {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.9);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.45) 0%, transparent 70%);
   pointer-events: none;
+  z-index: 3;
+  animation: padRippleBurst 0.34s ease-out forwards;
+}
+
+@keyframes padRippleBurst {
+  0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.35); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.9); }
 }
 
 .court-tap-spark {
   position: absolute;
   pointer-events: none;
+  z-index: 4;
   font-size: 1rem;
   font-weight: 900;
-  color: #ffe885;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-  animation: sparkRise 0.45s ease-out forwards;
+  color: #fff6c2;
+  text-shadow: 0 2px 6px rgba(68, 36, 48, 0.38);
+  animation: sparkRise 0.42s ease-out forwards;
 }
 
 @keyframes sparkRise {
-  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.8); }
-  100% { opacity: 0; transform: translate(-50%, -140%) scale(1.3); }
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.85); }
+  100% { opacity: 0; transform: translate(-50%, -155%) scale(1.3); }
 }
 
 /* ================= หน้าสรุปคำพิพากษา ================= */
 .court-verdict-box {
+  min-height: 224px;
   border-radius: 20px;
   padding: 16px 14px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 8px;
 }
 
 .court-verdict-box.is-win {
-  background: linear-gradient(145deg, #f3fcf6 0%, #d8f3e2 100%);
-  border: 2px solid #6ec28d;
+  background: linear-gradient(145deg, #f3fcf6 0%, #dcf5e6 100%);
+  border: 2px solid #84cca0;
 }
 
 .court-verdict-box.is-lose {
-  background: linear-gradient(145deg, #fff5f7 0%, #fad8df 100%);
-  border: 2px solid #de798d;
+  background: linear-gradient(145deg, #fff6f8 0%, #fce0e7 100%);
+  border: 2px solid #eba0b4;
 }
 
 .court-verdict-box.is-draw {
-  background: linear-gradient(145deg, #fbf8f3 0%, #efe6db 100%);
-  border: 2px solid #cfb9a5;
+  background: linear-gradient(145deg, #fbf8f3 0%, #f0e8de 100%);
+  border: 2px solid #d4c0ae;
 }
 
 .court-verdict-title {
   font-size: 1.15rem;
   font-weight: 900;
-  color: #3f2b27;
+  color: #46332f;
 }
 
 .court-verdict-money {
   font-size: 1.45rem;
   font-weight: 900;
+  font-variant-numeric: tabular-nums;
 }
 
-.is-win .court-verdict-money { color: #1b7a44; }
-.is-lose .court-verdict-money { color: #c42744; }
+.is-win .court-verdict-money { color: #24804c; }
+.is-lose .court-verdict-money { color: #c74663; }
 .is-draw .court-verdict-money { color: #7a645d; }
 
 .court-verdict-sub {
@@ -821,12 +1000,12 @@
   padding: 10px 24px;
   border-radius: 14px;
   border: none;
-  background: linear-gradient(135deg, #d8906e 0%, #b1624e 100%);
+  background: linear-gradient(135deg, #e09c7c 0%, #c0705c 100%);
   color: #fffdf9;
   font-size: 0.88rem;
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(177, 98, 78, 0.3);
+  box-shadow: 0 6px 16px rgba(192, 112, 92, 0.28);
 }
 
 @media (max-width: 680px) {
@@ -842,7 +1021,7 @@
   .court-duel-modal {
     padding: 12px 12px 14px;
     border-radius: 22px;
-    gap: 9px;
+    gap: 8px;
   }
 
   .court-fighter-avatar {
@@ -850,7 +1029,25 @@
     height: 32px;
   }
 
+  .court-stage-slot,
+  .court-ready-box,
+  .court-countdown-stage,
+  .court-arena-wrap,
+  .court-verdict-box {
+    min-height: 208px;
+  }
+
+  .court-tug-track-shell {
+    height: 56px;
+  }
+
   .court-spam-pad {
-    min-height: 138px;
+    height: 140px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .court-pad-speedlines {
+    animation: none;
   }
 }
