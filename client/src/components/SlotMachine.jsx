@@ -11,6 +11,7 @@ import {
   getUnixSeconds,
   useNowTick
 } from '../utils/timeFormat';
+import AlestiaBackdrop from './AlestiaBackdrop.jsx';
 import { ICON_BASE } from './MotionPrimitives.jsx';
 
 const MENU_TITLES = ['☕ เครื่องดื่ม', '✨ ท็อปปิ้ง', '🍰 ขนม'];
@@ -50,6 +51,7 @@ export default function SlotMachine({
   flippedSlots = [false, false, false],
   cafeMenuItems,
   slots,
+  spinResult = null,
   outcome,
   outcomeType,
   soundEnabled,
@@ -92,6 +94,7 @@ export default function SlotMachine({
 
   const myUnixTs = getUnixSeconds(lastSpinAt);
   const globalUnixTs = getUnixSeconds(latestGlobalSpin?.at);
+  const resolvedSpinResult = spinResult || (outcome ? { outcome } : null);
 
   useEffect(() => {
     const endSwipe = () => {
@@ -255,7 +258,7 @@ export default function SlotMachine({
           />
         </div>
 
-        {/* ⏱️ แถบติดตามไทม์สแตมป์การโยกสล็อตล่าสุด (แตะเพื่อสลับ เวลาไทย ⇄ Unix TS) */}
+        {/* แถบติดตามไทม์สแตมป์การโยกสล็อตล่าสุด */}
         <div className="spin-tracker-bar">
           <button
             type="button"
@@ -336,6 +339,7 @@ export default function SlotMachine({
               const isFlipped =
                 Boolean(flippedSlots[idx]) && spinPhase !== 'IDLE' && spinPhase !== 'SPINNING';
               const canTapToFlip = spinPhase === 'MENU_SHOW' && !isFlipped;
+              const showAlestiaInSlot = idx === 2 && isFlipped;
 
               const menuItem = menuList[idx] || IDLE_MENU_SLOTS[idx];
               const eventItem = eventList[idx] || FALLBACK_EVENT_SLOTS[idx];
@@ -404,7 +408,7 @@ export default function SlotMachine({
                             </motion.div>
                           </div>
 
-                          {/* ด้านหลัง: อีเวนท์ 3 ช่องไล่ 3 เฉดในชุดสีดอกไม้เดียวกัน */}
+                          {/* ด้านหลัง: อีเวนท์ 3 ช่อง (ช่องสุดท้ายฝังอเลสเทียไว้ข้างใน .reel-card เพื่อไม่ให้พื้นหลังบัง) */}
                           <div
                             className={`flip-face flip-face-back ${
                               FOIL_TONES.has(eventCardTone) ? 'foil-sheen' : ''
@@ -412,7 +416,13 @@ export default function SlotMachine({
                             data-tone={eventCardTone}
                             data-slot-step={idx}
                           >
-                            <div className="reel-card">
+                            <div className={`reel-card ${showAlestiaInSlot ? 'has-alestia' : ''}`}>
+                              {idx === 2 && (
+                                <AlestiaBackdrop
+                                  visible={showAlestiaInSlot}
+                                  spinResult={resolvedSpinResult}
+                                />
+                              )}
                               <div className="reel-icon">{eventItem.icon}</div>
                               <div className="reel-label">{eventItem.label}</div>
                               <div className="reel-sub">{eventItem.sub}</div>

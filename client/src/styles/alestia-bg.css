@@ -1,6 +1,14 @@
-/* ================= Horizon Casino: Alestia Watermark Inside Last Slot Card (3D-Safe) ================= */
+/* ================= Horizon Casino: Alestia Inside Last Slot Card (Guaranteed Visible) ================= */
 
-.flip-face-back .alestia-slot-bg {
+.flip-face-back .reel-card.has-alestia {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.reel-card.has-alestia .alestia-slot-bg {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -9,67 +17,50 @@
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  opacity: 0.44;
-  transition: opacity 0.25s ease;
 }
 
-.flip-face-back .alestia-slot-bg.state-happy {
-  opacity: 0.48;
-}
-
-.flip-face-back .alestia-slot-bg.state-sad {
-  opacity: 0.36;
-}
-
-.flip-face-back .alestia-slot-bg.state-special {
-  opacity: 0.45;
-}
-
-.alestia-slot-img {
+.reel-card.has-alestia .alestia-slot-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 22%;
+  object-position: center 24%;
   display: block;
-  /* ไล่จางขอบเป็นวงรีให้เนียนกลืนไปกับสีพาสเทลของการ์ดโดยไม่พึ่ง mix-blend-mode ที่ชนกับ 3D */
-  -webkit-mask-image: radial-gradient(
-    ellipse 76% 78% at 50% 48%,
-    #000000 42%,
-    rgba(0, 0, 0, 0.7) 68%,
-    rgba(0, 0, 0, 0.14) 88%,
-    transparent 100%
-  );
-  mask-image: radial-gradient(
-    ellipse 76% 78% at 50% 48%,
-    #000000 42%,
-    rgba(0, 0, 0, 0.7) 68%,
-    rgba(0, 0, 0, 0.14) 88%,
-    transparent 100%
-  );
+  opacity: 0.42;
 }
 
-/* ยกข้อความและไอคอนสล็อตให้อยู่เหนือภาพอเลสเทียเสมอ */
-.flip-face-back.has-alestia .reel-card {
+.reel-card.has-alestia .alestia-slot-bg.state-happy .alestia-slot-img {
+  opacity: 0.48;
+}
+
+.reel-card.has-alestia .alestia-slot-bg.state-sad .alestia-slot-img {
+  opacity: 0.34;
+}
+
+.reel-card.has-alestia .alestia-slot-bg.state-special .alestia-slot-img {
+  opacity: 0.44;
+}
+
+/* ดันอิโมจิและข้อความทุกตัวให้อยู่เหนือภาพอเลสเทียเสมอ */
+.reel-card.has-alestia > :not(.alestia-slot-bg) {
   position: relative;
-  z-index: 3;
+  z-index: 2;
 }
 
-.flip-face-back.has-alestia .reel-label,
-.flip-face-back.has-alestia .reel-sub {
+.reel-card.has-alestia .reel-label,
+.reel-card.has-alestia .reel-sub {
   text-shadow:
-    0 1px 4px rgba(255, 255, 255, 0.96),
-    0 0 8px rgba(255, 255, 255, 0.85);
+    0 1px 3px rgba(255, 255, 255, 0.96),
+    0 0 8px rgba(255, 255, 255, 0.88);
 }
 
 @media (max-width: 680px) {
-  .flip-face-back .alestia-slot-bg {
-    opacity: 0.38;
+  .reel-card.has-alestia .alestia-slot-img {
+    opacity: 0.36;
   }
 
-  .flip-face-back .alestia-slot-bg.state-happy {
+  .reel-card.has-alestia .alestia-slot-bg.state-happy .alestia-slot-img {
     opacity: 0.42;
   }
 }
