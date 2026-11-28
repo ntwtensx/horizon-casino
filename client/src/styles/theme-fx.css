@@ -1127,3 +1127,70 @@
     height: 94px;
   }
 }
+
+.event-card .event-category-pill {
+  max-width: 100%;
+  text-align: center;
+  line-height: 1.38;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.event-card .event-headline {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  text-align: center;
+  line-height: 1.42;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.event-card .event-message {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  text-align: center;
+  line-height: 1.52;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
+.event-card .event-equation {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  max-width: 680px;
+  margin: 2px auto 0;
+  padding: 8px 12px;
+  text-align: center;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.event-card .event-equation .event-equation-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  margin: 0;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.event-card .event-equation .event-equation-text {
+  display: block;
+  width: 100%;
+  text-align: center;
+  line-height: 1.48;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}

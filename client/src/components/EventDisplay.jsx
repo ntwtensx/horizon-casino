@@ -175,7 +175,7 @@ export default function EventDisplay({
             />
           </div>
           <div className="event-idle-desc">
-            ลากหรือแตะคันโยกด้านข้างเพื่อสุ่มเมนูคาเฟ่ทั้ง 3 ช่อง จากนั้นแตะหรือลากผ่านการ์ดเพื่อพลิกเปิดอีเวนท์สุดป่วนกว่า 158 แบบ!
+            ลากหรือแตะคันโยกด้านข้างเพื่อสุ่มเมนูคาเฟ่ทั้ง 3 ช่อง จากนั้นแตะหรือลากผ่านการ์ดเพื่อพลิกเปิดอีเวนท์สุดป่วนกว่า 200 แบบ!
           </div>
         </div>
       </section>
@@ -222,24 +222,25 @@ export default function EventDisplay({
 
           <div className="event-category-pill">{outcome.categoryHeader || 'ผลการลุ้นดวง'}</div>
 
-          <h2 className="event-headline">
-            <AnimatedText
-              key={`hl-${cardKey}`}
-              text={outcome.headline || ''}
-              variant="assemble"
-              by="word"
-              stagger={0.04}
-            />
-          </h2>
+          <motion.h2
+            key={`hl-${cardKey}`}
+            className="event-headline"
+            initial={{ opacity: 0, y: 8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 24, delay: 0.04 }}
+          >
+            {outcome.headline || ''}
+          </motion.h2>
 
           <p className="event-message">{renderDiscordText(outcome.message)}</p>
 
           {outcome.equationText && (
             <div className="event-equation">
-              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Calculator {...ICON_BASE} size={13} /> สมการคำนวณดวง
+              <strong className="event-equation-title">
+                <Calculator {...ICON_BASE} size={13} />
+                <span>สมการคำนวณดวง</span>
               </strong>
-              <span>{outcome.equationText}</span>
+              <span className="event-equation-text">{outcome.equationText}</span>
             </div>
           )}
 
