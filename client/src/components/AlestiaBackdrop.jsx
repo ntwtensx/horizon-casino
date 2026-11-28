@@ -59,12 +59,14 @@ function resolveAlestiaState(spinResult) {
 
   const sid = String(outcome.stampId || '');
   const type = outcome.outcomeType || 'ZERO';
-  const walletDelta = typeof spinResult?.walletDelta === 'number'
-    ? spinResult.walletDelta
-    : Number(outcome.delta || 0);
-  const bankDelta = typeof spinResult?.bankDelta === 'number'
-    ? spinResult.bankDelta
-    : Number(outcome.extraBankDelta || 0);
+  const walletDelta =
+    typeof spinResult?.walletDelta === 'number'
+      ? spinResult.walletDelta
+      : Number(outcome.delta || 0);
+  const bankDelta =
+    typeof spinResult?.bankDelta === 'number'
+      ? spinResult.bankDelta
+      : Number(outcome.extraBankDelta || 0);
   const netDelta = walletDelta + bankDelta;
 
   // 1. อีเวนท์พิเศษแปลกแยก ➔ ภาพ special เสมอ
@@ -79,7 +81,6 @@ function resolveAlestiaState(spinResult) {
     if (netDelta > 0 || (netDelta === 0 && (type === 'MIRACLE' || type === 'JACKPOT'))) {
       return 'happy';
     }
-    // เสียเงินแบบแปลกๆ หรือยกหุ้นฟรี ➔ ทำ idle (special)
     return 'special';
   }
 
@@ -116,8 +117,8 @@ export default function AlestiaBackdrop({ mood = 'idle', spinPhase = 'IDLE', spi
   if (!activeSrc) return null;
 
   return (
-    <div className={`alestia-backdrop mood-${mood} state-${displayedKey}`} aria-hidden="true">
-      <div className="alestia-stage-slot">
+    <div className={`alestia-card-backdrop mood-${mood} state-${displayedKey}`} aria-hidden="true">
+      <div className="alestia-card-slot">
         <AnimatePresence mode="sync">
           <motion.img
             key={activeSrc}
@@ -125,10 +126,10 @@ export default function AlestiaBackdrop({ mood = 'idle', spinPhase = 'IDLE', spi
             alt=""
             className="alestia-figure-img"
             decoding="async"
-            initial={{ opacity: 0, scale: 0.97 }}
+            initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 1.02 }}
-            transition={{ duration: 0.75, ease: 'easeInOut' }}
+            exit={{ opacity: 0, scale: 1.03 }}
+            transition={{ duration: 0.65, ease: 'easeInOut' }}
             onError={() => {
               setFailedUrls((prev) => {
                 if (prev.has(activeSrc)) return prev;

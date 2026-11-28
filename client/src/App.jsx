@@ -447,7 +447,6 @@ export default function App() {
 
   return (
     <>
-      <AlestiaBackdrop mood={particleMood} spinPhase={spinPhase} spinResult={spinResult} />
       <CafeParticles mood={particleMood} landmarks={landmarks} />
 
       <div className="cafe-app">
@@ -751,7 +750,7 @@ export default function App() {
           </div>
         </FloatingDrawer>
 
-        {/* 3. เวทีหลัก: ตู้สล็อต + กล่องอีเวนท์ */}
+        {/* 3. เวทีหลัก: ตู้สล็อต + กล่องอีเวนท์ (ฝังภาพอเลสเทียลางๆ ข้างในกรอบอีเวนท์) */}
         <main className="casino-stage">
           <SlotMachine
             spinPhase={spinPhase}
@@ -774,6 +773,7 @@ export default function App() {
             delay={0.18}
             from="bottom"
             style={{
+              position: 'relative',
               flex: 1,
               minHeight: 0,
               width: '100%',
@@ -791,6 +791,11 @@ export default function App() {
               matchedStamp={matchedStamp}
               errorMsg={spinError}
               onOpenStampBook={(cat) => openStampModal(cat || 'ALL')}
+            />
+            <AlestiaBackdrop
+              mood={particleMood}
+              spinPhase={spinPhase}
+              spinResult={spinResult}
             />
           </EntranceBlock>
         </main>

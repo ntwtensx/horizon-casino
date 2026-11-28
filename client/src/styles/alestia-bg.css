@@ -1,29 +1,31 @@
-/* ================= Horizon Casino: Alestia Seamless Watercolor Backdrop ================= */
+/* ================= Horizon Casino: Alestia Watermark Inside EventDisplay ================= */
 
-.alestia-backdrop {
+.alestia-card-backdrop {
   --alestia-opacity: 0.24;
-  position: fixed;
-  inset: 0;
-  z-index: 0;
+  position: absolute;
+  inset: 2px;
+  border-radius: 20px;
+  z-index: 4;
   pointer-events: none;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
-  /* ผสมสีแบบ multiply ลงบนพื้นครีมของหน้าเว็บ ทำให้พื้นหลังสีอ่อนของภาพหายกลืนไปทันที */
+  /* ผสมสีลงบนพื้นหลังพาสเทลของการ์ดอีเวนท์ ทำให้พื้นหลังสีอ่อนของภาพหายกลืนไปทันที */
   mix-blend-mode: multiply;
 }
 
-/* วางเยื้องมุมขวาล่างบนจอคอม เพื่อให้เห็นหน้าน้องชัดไม่โดนตู้สล็อตบังมิด */
-.alestia-stage-slot {
+/* ล็อกสัดส่วน 1:1 ให้พอดีกับความสูงของกล่องอีเวนท์ ไม่ล้นและไม่ตัดหัวน้อง */
+.alestia-card-slot {
   position: absolute;
-  right: clamp(-18px, 1.5vw, 32px);
-  bottom: clamp(-24px, -1vh, 0px);
-  width: clamp(320px, 38vw, 520px);
+  right: clamp(-14px, 0.8vw, 12px);
+  bottom: -10px;
+  height: min(106%, 280px);
   aspect-ratio: 1 / 1;
+  max-width: 56%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  animation: alestiaBreath 7.5s ease-in-out infinite;
+  animation: alestiaCardBreath 7s ease-in-out infinite;
 }
 
 .alestia-figure-img {
@@ -34,76 +36,68 @@
   object-fit: contain;
   object-position: center bottom;
   opacity: var(--alestia-opacity);
-  /* ดันพื้นหลังชมพูอ่อนให้ขาวสนิทก่อน multiply และคุมความละมุนไม่ให้กวนตัวอักษร */
-  filter: brightness(1.05) contrast(1.04) saturate(0.9);
-  /* ไล่จางขอบทั้ง 4 ด้านแบบวงรี ไร้รอยตัดกรอบสี่เหลี่ยม 100% */
+  /* ดันพื้นหลังชมพูอ่อนให้ขาวสนิทก่อน multiply และคุมความละมุนให้อ่านตัวอักษรสบายตา */
+  filter: brightness(1.06) contrast(1.03) saturate(0.88);
+  /* ไล่จางขอบทั้ง 4 ด้านเป็นวงรี ไร้รอยกรอบสี่เหลี่ยม 100% */
   -webkit-mask-image: radial-gradient(
     ellipse 66% 68% at 50% 52%,
-    #000000 46%,
-    rgba(0, 0, 0, 0.72) 68%,
-    rgba(0, 0, 0, 0.18) 84%,
+    #000000 45%,
+    rgba(0, 0, 0, 0.72) 67%,
+    rgba(0, 0, 0, 0.16) 84%,
     transparent 98%
   );
   mask-image: radial-gradient(
     ellipse 66% 68% at 50% 52%,
-    #000000 46%,
-    rgba(0, 0, 0, 0.72) 68%,
-    rgba(0, 0, 0, 0.18) 84%,
+    #000000 45%,
+    rgba(0, 0, 0, 0.72) 67%,
+    rgba(0, 0, 0, 0.16) 84%,
     transparent 98%
   );
 }
 
-/* ปรับอารมณ์แสงเบาๆ ตอนปั่นหรือได้แจ็กพอต */
-.alestia-backdrop.mood-win,
-.alestia-backdrop.mood-miracle {
-  --alestia-opacity: 0.28;
+/* ปรับความชัดเบาๆ ตามอารมณ์ของอีเวนท์ */
+.alestia-card-backdrop.state-happy {
+  --alestia-opacity: 0.27;
 }
 
-.alestia-backdrop.mood-spinning {
-  --alestia-opacity: 0.21;
+.alestia-card-backdrop.state-sad {
+  --alestia-opacity: 0.2;
 }
 
-@keyframes alestiaBreath {
+.alestia-card-backdrop.mood-spinning {
+  --alestia-opacity: 0.15;
+}
+
+@keyframes alestiaCardBreath {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    transform: translate3d(0, -10px, 0) scale(1.018);
+    transform: translate3d(0, -6px, 0) scale(1.018);
   }
 }
 
-/* บนมือถือ: วางกึ่งกลางค่อนล่างและลดความเข้มลงเล็กน้อยไม่ให้ทับเนื้อหาการ์ด */
-@media (max-width: 768px) {
-  .alestia-backdrop {
-    --alestia-opacity: 0.16;
+/* จอมือถือ: ย่อขนาดและลดความเข้มลงเล็กน้อยไม่ให้แย่งซีนข้อความในกล่อง */
+@media (max-width: 680px) {
+  .alestia-card-backdrop {
+    --alestia-opacity: 0.19;
+    border-radius: 17px;
   }
 
-  .alestia-backdrop.mood-win,
-  .alestia-backdrop.mood-miracle {
-    --alestia-opacity: 0.2;
+  .alestia-card-backdrop.state-happy {
+    --alestia-opacity: 0.22;
   }
 
-  .alestia-stage-slot {
-    left: 50%;
-    right: auto;
-    bottom: -16px;
-    width: min(92vw, 400px);
-    transform: translateX(-50%);
-    animation: alestiaBreathMobile 7.5s ease-in-out infinite;
-  }
-}
-
-@keyframes alestiaBreathMobile {
-  0%, 100% {
-    transform: translate3d(-50%, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(-50%, -8px, 0) scale(1.015);
+  .alestia-card-slot {
+    right: -12px;
+    bottom: -10px;
+    height: min(102%, 205px);
+    max-width: 54%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .alestia-stage-slot {
+  .alestia-card-slot {
     animation: none;
   }
 }
