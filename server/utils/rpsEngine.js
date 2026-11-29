@@ -1,5 +1,5 @@
 // server/utils/rpsEngine.js
-// ✊✌️✋ เครื่องยนต์เป่ายิ้งฉุบเดิมพันคาเฟ่ (Best of 3 • เสมอคูณ +25% • หัก % จากทรัพย์สินรวม)
+// ✊✌️✋ เครื่องยนต์เป่ายิ้งฉุบเดิมพันคาเฟ่ (Best of 3 • เสมอคูณ +25% • Countdown 3-2-1 ทุกรอบ • Lightning Clash Timing)
 
 const crypto = require('crypto');
 const liveHub = require('./liveHub');
@@ -11,13 +11,14 @@ const MAX_STAKE_PCT = 75;        // เพดานสูงสุด 75% ขอ
 const MIN_STAKE_COINS = 150;     // ขั้นต่ำกรณีผู้แพ้มีเงินน้อยหรือติดหนี้
 
 const WINS_NEEDED = 2;           // ชนะ 2 ใน 3 ยก
+const COUNTDOWN_DURATION_MS = 2100; // นับถอยหลัง 3 - 2 - 1 ก่อนเลือกทุกรอบ (700ms/เลข)
 const PICK_DURATION_MS = 10000;  // เวลาเลือกต่อยก 10 วินาที
-const REVEAL_DURATION_MS = 2400; // เวลาโชว์มือเฉลย 2.4 วินาที
+const REVEAL_DURATION_MS = 3400; // เวลาโชว์ยิงลำแสงปะทะและระเบิดแสง 3.4 วินาที
 const PENDING_TICKET_TTL_MS = 65000;
 
 const activeMatches = new Map();  // matchId -> match
 const userToMatch = new Map();    // userId -> matchId
-const pendingTickets = new Map(); // userId -> expiresAtMs (สิทธิ์เลือกเป้าหมายหลังปั่นโดนอีเวนท์)
+const pendingTickets = new Map(); // userId -> expiresAtMs
 let settlementHandler = null;
 
 function setSettlementHandler(fn) {
@@ -86,14 +87,16 @@ function pickAdaptiveBotChoice(humanHistory = []) {
   return pickRandomChoice();
 }
 
-// 🔒 ซ่อนตัวเลือกของอีกฝั่งระหว่าง status === 'PICKING'
+// 🔒 ซ่อนตัวเลือกของอีกฝั่งระหว่าง status === 'PICKING' และ 'COUNTDOWN'
 function serializeMatchForViewer(match, viewerId = '') {
   const now = Date.now();
   const { multiplier, stakePct } = computeStakeStats(match.ties);
   const revealHands = match.status === 'REVEALING' || match.status === 'FINISHED';
 
   let remainingMs = 0;
-  if (match.status === 'PICKING') {
+  if (match.status === 'COUNTDOWN') {
+    remainingMs = Math.max(0, match.countdownEndMs - now);
+  } else if (match.status === 'PICKING') {
     remainingMs = Math.max(0, match.pickDeadlineMs - now);
   } else if (match.status === 'REVEALING') {
     remainingMs = Math.max(0, match.revealEndMs - now);
@@ -112,13 +115,16 @@ function serializeMatchForViewer(match, viewerId = '') {
 
   return {
     matchId: match.matchId,
-    status: match.status, // PICKING | REVEALING | FINISHED
+    status: match.status, // COUNTDOWN | PICKING | REVEALING | FINISHED
     round: match.round,
     ties: match.ties,
     winsNeeded: WINS_NEEDED,
     multiplier,
     stakePct,
     minStakeCoins: MIN_STAKE_COINS,
+    countdownDurationMs: COUNTDOWN_DURATION_MS,
+    pickDurationMs: PICK_DURATION_MS,
+    revealDurationMs: REVEAL_DURATION_MS,
     serverNowMs: now,
     remainingMs,
     lastRoundOutcome: match.lastRoundOutcome || null, // CHALLENGER | OPPONENT | TIE
@@ -148,6 +154,10 @@ function notifyParticipants(match, eventType = 'RPS_STATE') {
 }
 
 function clearMatchTimers(match) {
+  if (match.countdownTimer) {
+    clearTimeout(match.countdownTimer);
+    match.countdownTimer = null;
+  }
   if (match.pickTimer) {
     clearTimeout(match.pickTimer);
     match.pickTimer = null;
@@ -244,7 +254,7 @@ function resolveCurrentRound(match) {
       finishMatch(match, 'OPPONENT');
     } else {
       match.round += 1;
-      startPickingRound(match);
+      startRoundCountdown(match);
     }
   }, REVEAL_DURATION_MS);
 }
@@ -265,9 +275,9 @@ function startPickingRound(match) {
     resolveCurrentRound(match);
   }, PICK_DURATION_MS);
 
-  // ถ้ายกนี้สู้กับน้องคอร์นจ๊อบ ให้น้องสุ่มเลือกภายใน 0.8 - 1.7 วินาที
+  // ถ้ายกนี้สู้กับน้องคอร์นจ๊อบ ให้น้องสุ่มเลือกภายใน 0.9 - 1.9 วินาที (เพื่อให้เห็นประกายชาร์จสายฟ้าชัดเจน)
   if (match.opponent.isBot) {
-    const botDelay = 800 + Math.floor(Math.random() * 900);
+    const botDelay = 900 + Math.floor(Math.random() * 1000);
     match.botPickTimer = setTimeout(() => {
       if (match.status !== 'PICKING' || match.opponent.currentChoice) return;
       match.opponent.currentChoice = pickAdaptiveBotChoice(match.humanHistory);
@@ -278,6 +288,23 @@ function startPickingRound(match) {
       }
     }, botDelay);
   }
+}
+
+// ⚡ นับถอยหลัง 3 - 2 - 1 ก่อนเปิดให้เลือกทุกรอบ
+function startRoundCountdown(match) {
+  clearMatchTimers(match);
+
+  const now = Date.now();
+  match.status = 'COUNTDOWN';
+  match.countdownEndMs = now + COUNTDOWN_DURATION_MS;
+  match.challenger.currentChoice = null;
+  match.opponent.currentChoice = null;
+
+  notifyParticipants(match, 'RPS_STATE');
+
+  match.countdownTimer = setTimeout(() => {
+    startPickingRound(match);
+  }, COUNTDOWN_DURATION_MS);
 }
 
 function createMatch({ challenger, opponent }) {
@@ -297,15 +324,17 @@ function createMatch({ challenger, opponent }) {
   const matchId = `rps_${crypto.randomBytes(6).toString('hex')}`;
   const match = {
     matchId,
-    status: 'PICKING',
+    status: 'COUNTDOWN',
     round: 1,
     ties: 0,
+    countdownEndMs: 0,
     pickDeadlineMs: 0,
     revealEndMs: 0,
     lastRoundOutcome: null,
     humanHistory: [],
     settling: false,
     finalVerdict: null,
+    countdownTimer: null,
     pickTimer: null,
     botPickTimer: null,
     revealTimer: null,
@@ -333,7 +362,7 @@ function createMatch({ challenger, opponent }) {
   userToMatch.set(match.challenger.userId, matchId);
   userToMatch.set(match.opponent.userId, matchId);
 
-  startPickingRound(match);
+  startRoundCountdown(match);
 
   return { ok: true, match: serializeMatchForViewer(match, challenger.userId) };
 }
@@ -374,6 +403,9 @@ module.exports = {
   BASE_STAKE_PCT,
   MAX_STAKE_PCT,
   MIN_STAKE_COINS,
+  COUNTDOWN_DURATION_MS,
+  PICK_DURATION_MS,
+  REVEAL_DURATION_MS,
   setSettlementHandler,
   grantPendingTicket,
   consumePendingTicket,

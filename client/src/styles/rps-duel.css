@@ -1,4 +1,4 @@
-/* ================= Horizon Casino: Cafe RPS Showdown (Pastel • Steady Frame • Tie Escalation) ================= */
+/* ================= Horizon Casino: Cafe RPS Lightning Duel (Pastel Electric • Steady Frame) ================= */
 
 /* ================= หน้าต่างบังคับเลือกผู้ท้าชิง ================= */
 .rps-picker-overlay {
@@ -126,12 +126,12 @@
   box-shadow: 0 4px 12px rgba(90, 141, 224, 0.3);
 }
 
-/* ================= หน้าต่างโต๊ะดวลเป่ายิ้งฉุบ (เฟรมนิ่ง 100% • พาสเทล) ================= */
+/* ================= หน้าต่างโต๊ะดวลสายฟ้า (เฟรมนิ่ง 100% • พาสเทลไฟฟ้า) ================= */
 .rps-duel-overlay {
   position: fixed;
   inset: 0;
   z-index: 225;
-  background: radial-gradient(circle at 50% 35%, rgba(72, 48, 56, 0.7), rgba(34, 22, 30, 0.86));
+  background: radial-gradient(circle at 50% 35%, rgba(62, 42, 68, 0.74), rgba(24, 18, 34, 0.9));
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
@@ -144,28 +144,28 @@
 .rps-duel-modal {
   position: relative;
   overflow: hidden;
-  width: min(560px, 100%);
-  background: linear-gradient(165deg, #fffdf9 0%, #f9f2ea 100%);
+  width: min(568px, 100%);
+  background: linear-gradient(165deg, #fffdf9 0%, #f8f1eb 100%);
   border: 2.5px solid #e6ba6e;
   border-radius: 26px;
   box-shadow:
-    0 28px 70px rgba(28, 16, 22, 0.48),
+    0 28px 70px rgba(20, 12, 28, 0.56),
     0 0 0 4px rgba(255, 232, 178, 0.24);
   padding: 14px 16px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
 .rps-duel-modal.is-escalated {
-  border-color: #ef869e;
+  border-color: #f082a0;
   box-shadow:
-    0 28px 70px rgba(28, 16, 22, 0.52),
-    0 0 26px rgba(244, 134, 160, 0.5);
+    0 28px 70px rgba(24, 14, 30, 0.58),
+    0 0 30px rgba(245, 134, 168, 0.52);
 }
 
-/* ออร่าพื้นหลังพาสเทล 2 ฝ่าย */
+/* พื้นหลังออร่าไฟฟ้าพาสเทล 2 ฝ่าย */
 .rps-modal-bg-fx {
   position: absolute;
   inset: 0;
@@ -179,20 +179,30 @@
   position: absolute;
   top: -15%;
   bottom: -15%;
-  width: 56%;
+  width: 58%;
+  transition: opacity 0.28s ease;
 }
 
 .rps-bg-aura.left {
   left: 0;
-  background: radial-gradient(circle at 18% 50%, rgba(255, 176, 202, 0.36) 0%, transparent 68%);
+  background: radial-gradient(circle at 16% 52%, rgba(255, 158, 194, 0.42) 0%, transparent 66%);
 }
 
 .rps-bg-aura.right {
   right: 0;
-  background: radial-gradient(circle at 82% 50%, rgba(154, 202, 255, 0.36) 0%, transparent 68%);
+  background: radial-gradient(circle at 84% 52%, rgba(138, 196, 255, 0.42) 0%, transparent 66%);
 }
 
-.rps-duel-modal > :not(.rps-modal-bg-fx) {
+.rps-bg-aura.is-charging {
+  animation: rpsAuraPulse 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes rpsAuraPulse {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
+.rps-duel-modal > :not(.rps-modal-bg-fx):not(.rps-countdown-overlay) {
   position: relative;
   z-index: 1;
 }
@@ -220,10 +230,10 @@
 
 /* ป้ายอัตราเดิมพัน 25% -> 75% */
 .rps-stake-panel {
-  background: linear-gradient(135deg, rgba(84, 59, 58, 0.96) 0%, rgba(58, 39, 48, 0.97) 100%);
+  background: linear-gradient(135deg, rgba(64, 46, 66, 0.96) 0%, rgba(40, 30, 52, 0.98) 100%);
   color: #fffdf9;
   border-radius: 18px;
-  padding: 10px 14px;
+  padding: 9px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -238,15 +248,15 @@
 }
 
 .rps-stake-label {
-  font-size: 0.66rem;
+  font-size: 0.65rem;
   font-weight: 600;
   color: #f6e0b5;
 }
 
 .rps-stake-pct {
-  font-size: clamp(1.25rem, 4vw, 1.58rem);
+  font-size: clamp(1.22rem, 3.8vw, 1.54rem);
   font-weight: 900;
-  color: #ffe28a;
+  color: #ffe484;
   line-height: 1.1;
   display: inline-flex;
   align-items: baseline;
@@ -267,24 +277,24 @@
   background: rgba(255, 226, 138, 0.18);
   border: 1px solid rgba(255, 226, 138, 0.48);
   color: #ffeaab;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
 .rps-mult-pill.is-hot {
-  background: rgba(242, 126, 153, 0.34);
+  background: rgba(242, 126, 153, 0.36);
   border-color: #ffb8c9;
   color: #fff2f6;
 }
 
 .rps-round-meta {
   font-size: 0.66rem;
-  color: #ebd9d4;
+  color: #e4d8ee;
   font-variant-numeric: tabular-nums;
 }
 
-/* แถบคู่กรณี & จุดคะแนน Best of 3 */
+/* จุดคะแนน Best of 3 */
 .rps-score-dots {
   display: inline-flex;
   align-items: center;
@@ -308,20 +318,20 @@
 .side-plaintiff .rps-score-dot.filled {
   background: #eb6d8d;
   border-color: #c24264;
-  box-shadow: 0 0 8px rgba(235, 109, 141, 0.65);
+  box-shadow: 0 0 8px rgba(235, 109, 141, 0.72);
   transform: scale(1.12);
 }
 
 .side-defendant .rps-score-dot.filled {
   background: #5f9be8;
   border-color: #366ec2;
-  box-shadow: 0 0 8px rgba(95, 155, 232, 0.65);
+  box-shadow: 0 0 8px rgba(95, 155, 232, 0.72);
   transform: scale(1.12);
 }
 
 /* 🔒 ช่องแบนเนอร์ความสูงคงที่ */
 .rps-alert-slot {
-  height: 32px;
+  height: 31px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -331,10 +341,10 @@
 
 .rps-alert-banner {
   width: 100%;
-  height: 30px;
+  height: 29px;
   padding: 0 12px;
   border-radius: 11px;
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -358,78 +368,284 @@
 }
 
 .rps-alert-banner.round-win {
-  background: linear-gradient(90deg, #6cc992 0%, #48ae74 100%);
+  background: linear-gradient(90deg, #62c58a 0%, #3da66b 100%);
   color: #ffffff;
 }
 
 .rps-alert-banner.round-lose {
-  background: linear-gradient(90deg, #eb869e 0%, #d4627e 100%);
+  background: linear-gradient(90deg, #eb829c 0%, #d45d7b 100%);
   color: #ffffff;
 }
 
-/* 🔒 โซนเวทีกลางความสูงคงที่ กันหน้าต่างยืดหด */
+/* 🔒 โซนเวทีกลางความสูงคงที่ กันหน้าต่างยืดหดทุกเฟส */
 .rps-stage-slot {
-  min-height: 238px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
-/* ================= โซนเลือกอาวุธ 3 ใบ (PICKING) ================= */
-.rps-pick-stage {
-  min-height: 238px;
+  height: 276px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
-}
-
-.rps-status-duet {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
 
-.rps-hand-status-box {
-  padding: 10px 12px;
-  border-radius: 16px;
-  background: rgba(255, 253, 249, 0.9);
-  border: 1.5px solid #e5d4c2;
+/* ================= เวทีต่อสู้สายฟ้า 2 ฝั่ง (60 FPS Canvas + แกนพลัง) ================= */
+.rps-lightning-arena {
+  position: relative;
+  width: 100%;
+  height: 126px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 2px solid #594466;
+  background:
+    radial-gradient(circle at 16% 50%, rgba(255, 134, 178, 0.28) 0%, transparent 48%),
+    radial-gradient(circle at 84% 50%, rgba(110, 184, 255, 0.28) 0%, transparent 48%),
+    linear-gradient(135deg, #271e35 0%, #1d182d 50%, #20253f 100%);
+  box-shadow:
+    inset 0 0 28px rgba(10, 8, 22, 0.65),
+    0 8px 22px -8px rgba(34, 22, 52, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  flex-shrink: 0;
+}
+
+.rps-lightning-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* แสงแฟลชระเบิดเต็มเวทีตอนลำแสงพุ่งชน/ระเบิด */
+.rps-arena-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  animation: rpsArenaFlashPop 0.55s ease-out forwards;
+}
+
+.rps-arena-flash.flash-pink {
+  background: radial-gradient(circle at 80% 50%, rgba(255, 255, 255, 0.96), rgba(255, 168, 204, 0.65) 45%, transparent 82%);
+}
+
+.rps-arena-flash.flash-blue {
+  background: radial-gradient(circle at 20% 50%, rgba(255, 255, 255, 0.96), rgba(146, 206, 255, 0.65) 45%, transparent 82%);
+}
+
+.rps-arena-flash.flash-tie {
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.98), rgba(255, 228, 132, 0.72) 45%, transparent 82%);
+}
+
+@keyframes rpsArenaFlashPop {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* แกนพลังของผู้เล่นทั้ง 2 ฝั่งในเวทีสายฟ้า */
+.rps-fighter-core {
+  position: relative;
+  z-index: 4;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-height: 76px;
+  gap: 2px;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, filter 0.22s ease, opacity 0.22s ease;
 }
 
-.rps-hand-status-box.is-ready {
-  border-color: #8fd1a8;
-  background: #f2fbf5;
+.rps-fighter-core.side-left {
+  background: radial-gradient(circle at 35% 30%, #fff0f6 0%, #f79ab8 55%, #cf5b84 100%);
+  border: 2.5px solid #ffdbe8;
+  box-shadow: 0 0 18px rgba(247, 154, 184, 0.45);
 }
 
-.rps-hand-mystery-icon {
-  font-size: 1.85rem;
+.rps-fighter-core.side-right {
+  background: radial-gradient(circle at 35% 30%, #f0f8ff 0%, #8ac0fa 55%, #4d88d8 100%);
+  border: 2.5px solid #d9edff;
+  box-shadow: 0 0 18px rgba(138, 192, 250, 0.45);
+}
+
+/* สถานะชาร์จสายฟ้าหลังกดเลือก */
+.rps-fighter-core.is-charged.side-left {
+  box-shadow:
+    0 0 28px 6px rgba(255, 162, 198, 0.88),
+    0 0 0 4px rgba(255, 232, 168, 0.65);
+  animation: rpsCoreCharge 0.36s ease-in-out infinite alternate;
+}
+
+.rps-fighter-core.is-charged.side-right {
+  box-shadow:
+    0 0 28px 6px rgba(134, 200, 255, 0.88),
+    0 0 0 4px rgba(210, 244, 255, 0.65);
+  animation: rpsCoreCharge 0.36s ease-in-out infinite alternate;
+}
+
+@keyframes rpsCoreCharge {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.09); }
+}
+
+.rps-fighter-core.is-blasted {
+  filter: brightness(0.62) saturate(0.45);
+  opacity: 0.72;
+  transform: scale(0.84) rotate(14deg);
+}
+
+.rps-fighter-core.side-left.is-blasted {
+  transform: scale(0.84) rotate(-14deg);
+}
+
+.rps-fighter-core.is-victorious {
+  transform: scale(1.13);
+  box-shadow:
+    0 0 34px 8px rgba(255, 234, 148, 0.92),
+    0 0 0 3px #ffffff;
+}
+
+.rps-core-emoji {
+  font-size: 2.25rem;
   line-height: 1;
+  filter: drop-shadow(0 3px 6px rgba(24, 14, 34, 0.34));
 }
 
-.rps-hand-status-label {
+.rps-core-tag {
+  font-size: 0.58rem;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(24, 16, 36, 0.62);
+  color: #fffdf9;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.rps-arena-center-hint {
+  position: relative;
+  z-index: 2;
   font-size: 0.72rem;
   font-weight: 800;
-  color: #6b534b;
+  color: rgba(248, 236, 255, 0.68);
+  text-align: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* ================= โซนปุ่มเลือก ค้อน-กรรไกร-กระดาษ พร้อมกรอบนับถอยหลังเรืองแสงวนรอบ ================= */
+.rps-bottom-deck {
+  height: 140px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .rps-choices-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+  height: 100%;
+}
+
+/* กรอบนับถอยหลังเรืองแสงหนาที่วนลดลงรอบช่อง */
+.rps-choice-timer-frame {
+  --pct: 100;
+  --timer-a: #ffe694;
+  --timer-b: #f695b5;
+  --timer-track: rgba(214, 194, 180, 0.42);
+  position: relative;
+  border-radius: 21px;
+  padding: 4.5px;
+  height: 100%;
+  background: conic-gradient(
+    from 0deg,
+    var(--timer-a) 0deg,
+    var(--timer-b) calc(var(--pct) * 3.6deg),
+    var(--timer-track) calc(var(--pct) * 3.6deg) 360deg
+  );
+  transition: transform 0.14s ease, opacity 0.18s ease;
+}
+
+.rps-choice-timer-frame.for-opponent {
+  --timer-a: #d2f0ff;
+  --timer-b: #74b2fa;
+}
+
+/* ชั้นแสง Neon Glow ด้านหลังกรอบนับถอยหลัง */
+.rps-choice-timer-frame::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 23px;
+  background: conic-gradient(
+    from 0deg,
+    var(--timer-a) 0deg,
+    var(--timer-b) calc(var(--pct) * 3.6deg),
+    transparent calc(var(--pct) * 3.6deg) 360deg
+  );
+  filter: blur(8px);
+  opacity: 0.72;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.rps-choice-timer-frame.is-urgent {
+  --timer-a: #fff0a8;
+  --timer-b: #ff5d7d;
+  animation: rpsUrgentFramePulse 0.34s ease-in-out infinite alternate;
+}
+
+@keyframes rpsUrgentFramePulse {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.18); }
+}
+
+.rps-choice-timer-frame.is-waiting {
+  opacity: 0.62;
+}
+
+.rps-choice-timer-frame.is-waiting::before {
+  opacity: 0.25;
+}
+
+.rps-choice-timer-frame.is-selected {
+  --timer-a: #fff6b8;
+  --timer-b: #f4729d;
+  transform: translateY(-3px);
+}
+
+.rps-choice-timer-frame.is-selected.for-opponent {
+  --timer-a: #e3f5ff;
+  --timer-b: #5a9ef5;
+}
+
+.rps-choice-timer-frame.is-selected::before {
+  opacity: 0.95;
+  filter: blur(10px);
+}
+
+.rps-choice-timer-frame.is-dimmed {
+  opacity: 0.42;
+  transform: scale(0.96);
+}
+
+.rps-choice-timer-frame.is-dimmed::before {
+  opacity: 0;
 }
 
 .rps-choice-card {
   position: relative;
-  height: 142px;
-  border-radius: 20px;
-  border: 2px solid #e5d0bc;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 17px;
+  border: none;
   background: linear-gradient(165deg, #fffdf9 0%, #f9efe5 100%);
   color: #46332f;
   cursor: pointer;
@@ -437,136 +653,185 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 10px 8px;
+  gap: 4px;
+  padding: 8px 6px;
   touch-action: manipulation;
-  box-shadow: 0 8px 18px -8px rgba(74, 53, 49, 0.22);
-  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: background 0.14s ease, transform 0.1s ease;
 }
 
 .rps-choice-card:hover:not(:disabled) {
-  transform: translateY(-4px) scale(1.02);
-  border-color: #e59ab0;
-  box-shadow: 0 14px 24px -10px rgba(232, 122, 152, 0.42);
+  background: linear-gradient(165deg, #ffffff 0%, #fff1f5 100%);
+}
+
+.for-opponent .rps-choice-card:hover:not(:disabled) {
+  background: linear-gradient(165deg, #ffffff 0%, #edf6ff 100%);
 }
 
 .rps-choice-card:active:not(:disabled) {
   transform: scale(0.96);
 }
 
-.rps-choice-card.is-selected {
-  background: linear-gradient(155deg, #fff3f7 0%, #ffd9e5 100%);
-  border-color: #e87294;
-  box-shadow: 0 0 0 3px rgba(232, 114, 148, 0.28), 0 12px 24px -8px rgba(232, 114, 148, 0.45);
-  transform: translateY(-3px);
+.is-selected .rps-choice-card {
+  background: linear-gradient(155deg, #fff4f8 0%, #ffdbe7 100%);
 }
 
-.rps-choice-card.is-selected.for-opponent {
-  background: linear-gradient(155deg, #f0f7ff 0%, #d4e8ff 100%);
-  border-color: #6ca4ec;
-  box-shadow: 0 0 0 3px rgba(108, 164, 236, 0.28), 0 12px 24px -8px rgba(108, 164, 236, 0.45);
-}
-
-.rps-choice-card.is-dimmed {
-  opacity: 0.45;
-  transform: scale(0.96);
+.is-selected.for-opponent .rps-choice-card {
+  background: linear-gradient(155deg, #f0f8ff 0%, #d4eaff 100%);
 }
 
 .rps-choice-card:disabled {
   cursor: default;
 }
 
+.rps-choice-hotkey {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  color: #a1887c;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(190, 165, 148, 0.45);
+  border-radius: 6px;
+  padding: 0 5px;
+  line-height: 1.4;
+}
+
 .rps-choice-emoji {
-  font-size: 2.55rem;
+  font-size: 2.35rem;
   line-height: 1;
-  filter: drop-shadow(0 4px 8px rgba(74, 53, 49, 0.14));
+  filter: drop-shadow(0 4px 8px rgba(74, 53, 49, 0.15));
 }
 
 .rps-choice-name {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 900;
   color: #46332f;
 }
 
 .rps-choice-beats {
-  font-size: 0.65rem;
+  font-size: 0.63rem;
   font-weight: 700;
   color: #8c6e63;
 }
 
-/* ================= โซนเฉลยปะทะมือ (REVEALING) ================= */
-.rps-reveal-stage {
-  min-height: 238px;
+/* การ์ดสรุปผลยกล่างตอนกำลังยิงลำแสงปะทะ */
+.rps-clash-status-card {
+  height: 100%;
   border-radius: 20px;
-  background: radial-gradient(circle at center, rgba(255, 250, 240, 0.95) 0%, rgba(248, 236, 224, 0.95) 100%);
+  padding: 12px 16px;
   border: 2px solid #e6ba6e;
-  padding: 16px 14px;
+  background: linear-gradient(145deg, rgba(255, 252, 245, 0.96) 0%, rgba(248, 238, 226, 0.96) 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  text-align: center;
+  gap: 5px;
 }
 
-.rps-reveal-clash-row {
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+.rps-clash-status-card.tone-win {
+  border-color: #79cc9a;
+  background: linear-gradient(145deg, rgba(242, 253, 246, 0.96) 0%, rgba(218, 245, 229, 0.96) 100%);
+}
+
+.rps-clash-status-card.tone-lose {
+  border-color: #ef99b0;
+  background: linear-gradient(145deg, rgba(255, 244, 248, 0.96) 0%, rgba(252, 222, 231, 0.96) 100%);
+}
+
+.rps-clash-status-card.tone-tie {
+  border-color: #f0b156;
+  background: linear-gradient(145deg, rgba(255, 250, 235, 0.96) 0%, rgba(253, 232, 192, 0.96) 100%);
+}
+
+.rps-clash-matchup-line {
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-}
-
-.rps-reveal-hand-card {
-  padding: 14px 10px;
-  border-radius: 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  border: 2px solid transparent;
-}
-
-.rps-reveal-hand-card.side-left {
-  background: linear-gradient(145deg, #fff5f8 0%, #ffe0ea 100%);
-  border-color: #f2a9be;
-}
-
-.rps-reveal-hand-card.side-right {
-  background: linear-gradient(145deg, #f2f8ff 0%, #dcecff 100%);
-  border-color: #9ec5f5;
-}
-
-.rps-reveal-hand-card.is-round-winner {
-  box-shadow: 0 0 0 3px rgba(96, 194, 134, 0.55), 0 12px 24px -8px rgba(72, 174, 116, 0.4);
-}
-
-.rps-reveal-hand-card.is-round-loser {
-  opacity: 0.62;
-  filter: grayscale(0.2);
-}
-
-.rps-reveal-big-emoji {
-  font-size: 3.1rem;
-  line-height: 1;
-}
-
-.rps-reveal-hand-name {
-  font-size: 0.84rem;
+  font-size: 0.92rem;
   font-weight: 900;
   color: #46332f;
 }
 
-.rps-reveal-clash-burst {
-  font-size: 1.55rem;
+.rps-clash-result-headline {
+  font-size: 1.02rem;
   font-weight: 900;
-  color: #d97c38;
+  color: #3f2b27;
 }
 
-.rps-reveal-caption {
-  font-size: 0.92rem;
+.rps-clash-result-sub {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #775c54;
+}
+
+/* ================= ป๊อบอัพนับถอยหลัง 3 - 2 - 1 - เลือก! กลางจอทุกรอบ ================= */
+.rps-countdown-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: radial-gradient(circle at center, rgba(32, 20, 48, 0.56) 0%, rgba(24, 16, 36, 0.24) 70%, transparent 100%);
+}
+
+.rps-countdown-overlay.is-go {
+  background: radial-gradient(circle at center, rgba(255, 236, 168, 0.34) 0%, transparent 65%);
+}
+
+.rps-countdown-round-tag {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(40, 26, 56, 0.88);
+  border: 1.5px solid #ffe28a;
+  color: #ffe89e;
+  font-size: 0.78rem;
   font-weight: 900;
-  color: #54372d;
-  text-align: center;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+
+.rps-countdown-pop {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 112px;
+  min-height: 112px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 250, 235, 0.96) 0%, rgba(255, 224, 168, 0.92) 65%, rgba(247, 152, 186, 0.85) 100%);
+  border: 3px solid #ffffff;
+  box-shadow:
+    0 0 38px rgba(255, 224, 132, 0.92),
+    0 12px 28px rgba(28, 16, 40, 0.45);
+  font-size: 4.1rem;
+  font-weight: 900;
+  line-height: 1;
+  color: #5b2848;
+  text-shadow: 0 3px 0 rgba(255, 255, 255, 0.9);
+}
+
+.rps-countdown-pop.is-go-word {
+  font-size: 2.35rem;
+  background: linear-gradient(135deg, #fff5c4 0%, #ffb5cc 52%, #a8d4ff 100%);
+  color: #4a2340;
+  padding: 0 28px;
+  box-shadow:
+    0 0 44px rgba(255, 232, 142, 0.98),
+    0 0 16px rgba(255, 164, 196, 0.85);
+}
+
+/* หน้าสรุปผลคำพิพากษาเป่ายิ้งฉุบ */
+.rps-verdict-fit {
+  height: 100%;
+  min-height: 276px;
 }
 
 @media (max-width: 680px) {
@@ -576,22 +841,57 @@
     gap: 8px;
   }
 
-  .rps-stage-slot,
-  .rps-pick-stage,
-  .rps-reveal-stage {
-    min-height: 222px;
+  .rps-stage-slot {
+    height: 256px;
+    gap: 8px;
   }
 
-  .rps-choice-card {
-    height: 128px;
-    border-radius: 17px;
+  .rps-verdict-fit {
+    min-height: 256px;
+  }
+
+  .rps-lightning-arena {
+    height: 114px;
+    padding: 0 12px;
+  }
+
+  .rps-fighter-core {
+    width: 66px;
+    height: 66px;
+  }
+
+  .rps-core-emoji {
+    font-size: 1.9rem;
+  }
+
+  .rps-bottom-deck {
+    height: 132px;
   }
 
   .rps-choice-emoji {
-    font-size: 2.2rem;
+    font-size: 2rem;
   }
 
-  .rps-reveal-big-emoji {
-    font-size: 2.6rem;
+  .rps-choice-hotkey {
+    display: none;
+  }
+
+  .rps-countdown-pop {
+    min-width: 96px;
+    min-height: 96px;
+    font-size: 3.4rem;
+  }
+
+  .rps-countdown-pop.is-go-word {
+    font-size: 1.95rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rps-bg-aura.is-charging,
+  .rps-fighter-core.is-charged.side-left,
+  .rps-fighter-core.is-charged.side-right,
+  .rps-choice-timer-frame.is-urgent {
+    animation: none;
   }
 }
