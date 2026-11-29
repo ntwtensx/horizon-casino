@@ -134,6 +134,7 @@ export default function App() {
   const [liveToasts, setLiveToasts] = useState([]);
 
   const timersRef = useRef([]);
+  const rpsDelayTimerRef = useRef(null);
   const toastTimersRef = useRef(new Map());
   const spinPhaseRef = useRef('IDLE');
   const activePlayerRef = useRef(null);
@@ -147,7 +148,6 @@ export default function App() {
     activePlayerRef.current = activePlayer;
   }, [activePlayer]);
 
-  // อัปเดตสถานะห้องศาลอย่างปลอดภัย (กันแพ็กเก็ตคลิกล่าช้ามาทับสถานะ FINISHED)
   const syncCourtMatch = useCallback((nextMatch) => {
     if (!nextMatch?.matchId) return;
     setActiveCourtMatch((prev) => {
@@ -158,7 +158,6 @@ export default function App() {
     });
   }, []);
 
-  // อัปเดตสถานะโต๊ะเป่ายิ้งฉุบอย่างปลอดภัย
   const syncRpsMatch = useCallback((nextMatch) => {
     if (!nextMatch?.matchId) return;
     setActiveRpsMatch((prev) => {
@@ -167,6 +166,28 @@ export default function App() {
       }
       return nextMatch;
     });
+  }, []);
+
+  const handleRpsChallengeStarted = useCallback(
+    (match) => {
+      if (rpsDelayTimerRef.current) {
+        clearTimeout(rpsDelayTimerRef.current);
+        rpsDelayTimerRef.current = null;
+      }
+      setRpsPickerOpen(false);
+      setRpsPendingDelay(false);
+      syncRpsMatch(match);
+    },
+    [syncRpsMatch]
+  );
+
+  const handleRpsForceDismiss = useCallback(() => {
+    if (rpsDelayTimerRef.current) {
+      clearTimeout(rpsDelayTimerRef.current);
+      rpsDelayTimerRef.current = null;
+    }
+    setRpsPickerOpen(false);
+    setRpsPendingDelay(false);
   }, []);
 
   const dismissToast = useCallback((id) => {
@@ -250,12 +271,15 @@ export default function App() {
     loadCasinoData();
     return () => {
       clearTimers();
+      if (rpsDelayTimerRef.current) {
+        clearTimeout(rpsDelayTimerRef.current);
+        rpsDelayTimerRef.current = null;
+      }
       toastTimersRef.current.forEach((tid) => clearTimeout(tid));
       toastTimersRef.current.clear();
     };
   }, [loadCasinoData, clearTimers]);
 
-  // 📡 จัดการสัญญาณไลฟ์เรียลไทม์จากเซิร์ฟเวอร์ (SSE: สล็อต + ธนาคาร + ศาลคาเฟ่ + เป่ายิ้งฉุบ)
   const handleLiveEvent = useCallback(
     (payload) => {
       if (!payload || !payload.type) return;
@@ -264,7 +288,7 @@ export default function App() {
       const isCurrentlyBusy =
         spinPhaseRef.current === 'SPINNING' || spinPhaseRef.current === 'MENU_SHOW';
 
-      // ⚖️ A. อัปเดตสถานะห้องศาลแบบเรียลไทม์
+      // ⚖️ A. ห้องศาลเรียลไทม์
       if ((payload.type === 'COURT_STATE' || payload.type === 'COURT_RESULT') && payload.match) {
         const m = payload.match;
         if (myId && (m.plaintiff?.userId === myId || m.defendant?.userId === myId)) {
@@ -275,7 +299,7 @@ export default function App() {
         return;
       }
 
-      // ⚖️ B. คำพิพากษาศาลเสร็จสิ้น -> อัปเดตยอด Leaderboard ทั้งร้าน + แจ้งผลสด
+      // ⚖️ B. คำพิพากษาศาลเสร็จสิ้น
       if (payload.type === 'COURT_SETTLED') {
         const updates = Array.isArray(payload.updates) ? payload.updates : [];
         const updateMap = new Map(updates.map((u) => [u.userId, u]));
@@ -317,10 +341,14 @@ export default function App() {
         return;
       }
 
-      // ✊✌️✋ C. อัปเดตสถานะโต๊ะเป่ายิ้งฉุบแบบเรียลไทม์ (เด้งหน้าต่างลอยปิดไม่ได้ทั้ง 2 ฝั่ง)
+      // ✊✌️✋ C. โต๊ะเป่ายิ้งฉุบเรียลไทม์
       if ((payload.type === 'RPS_STATE' || payload.type === 'RPS_RESULT') && payload.match) {
         const m = payload.match;
         if (myId && (m.challenger?.userId === myId || m.opponent?.userId === myId)) {
+          if (rpsDelayTimerRef.current) {
+            clearTimeout(rpsDelayTimerRef.current);
+            rpsDelayTimerRef.current = null;
+          }
           setRpsPickerOpen(false);
           setRpsPendingDelay(false);
           closeAllDrawers();
@@ -329,7 +357,7 @@ export default function App() {
         return;
       }
 
-      // ✊✌️✋ D. ผลโอนเงินเป่ายิ้งฉุบเสร็จสิ้น -> อัปเดตยอด Leaderboard ทั้งร้าน + ประกาศข่าวสด
+      // ✊✌️✋ D. ผลโอนเงินเป่ายิ้งฉุบเสร็จสิ้น
       if (payload.type === 'RPS_SETTLED') {
         const updates = Array.isArray(payload.updates) ? payload.updates : [];
         const updateMap = new Map(updates.map((u) => [u.userId, u]));
@@ -371,7 +399,7 @@ export default function App() {
         return;
       }
 
-      // 1. สมาชิกใหม่สมัครเข้าคาเฟ่
+      // 1. สมาชิกใหม่
       if (payload.type === 'PLAYER_REGISTERED' && payload.player) {
         const np = payload.player;
         setPlayers((prev) => {
@@ -391,7 +419,7 @@ export default function App() {
         return;
       }
 
-      // 2. มีคนฝาก / ถอนเงินธนาคาร
+      // 2. ธนาคาร
       if (payload.type === 'BANK_UPDATE' && payload.userId) {
         setPlayers((prev) =>
           prev.map((p) =>
@@ -410,7 +438,7 @@ export default function App() {
         return;
       }
 
-      // 3. มีคนปั่นสล็อต
+      // 3. สล็อต
       if (payload.type === 'SPIN_RESULT' && payload.actor) {
         const { actor, actorDelta, event, affectedFriends = [], landmarks: nextLms, tipJar: nextJar } = payload;
         const isMyOwnSpin = Boolean(myId && actor.userId === myId);
@@ -639,6 +667,10 @@ export default function App() {
 
   const handleAuthenticated = (player, pin) => {
     clearTimers();
+    if (rpsDelayTimerRef.current) {
+      clearTimeout(rpsDelayTimerRef.current);
+      rpsDelayTimerRef.current = null;
+    }
     revealDoneRef.current = false;
     pendingPayloadRef.current = null;
     flippedRef.current = [false, false, false];
@@ -674,7 +706,6 @@ export default function App() {
       return updated.sort((a, b) => a.displayName.localeCompare(b.displayName, 'th'));
     });
 
-    // เช็กเผื่อบัญชีนี้กำลังติดคดีศาลหรือโต๊ะเป่ายิ้งฉุบค้างอยู่ (กันหนีเกมด้วยการรีเฟรช)
     courtApi.getActive(normalized.userId).then((res) => {
       if (res?.ok && res.match) {
         syncCourtMatch(res.match);
@@ -717,7 +748,6 @@ export default function App() {
           : curr
       );
 
-      // แสดงตัวเลขลอยเฉพาะผลของอีเวนท์ (ค่าตั๋วหักและลอยไปแล้วตอนดึงคันโยก)
       const combinedDelta =
         (typeof res.outcomeWalletDelta === 'number'
           ? res.outcomeWalletDelta
@@ -739,16 +769,33 @@ export default function App() {
         timersRef.current.push(setTimeout(() => fireStampUnlockBurst(), 340));
       }
 
-      // ✊✌️✋ ปั่นเจอ ค้อน-กรรไกร-กระดาษ -> หน่วงเวลา 3.5 วินาทีแล้วบังคับเด้งหน้าต่างเลือกผู้ท้าชิงทันที
-      if (res.triggerRpsShowdown || res.outcome?.triggerRpsShowdown) {
+      // ✊✌️✋ ปั่นเจอ ค้อน-กรรไกร-กระดาษ -> แยก Timer ต่างหากหน่วง 3.5 วิ แล้วเด้งเลือกคู่ท้าชิงทันที
+      const isRpsTrigger = Boolean(
+        res.triggerRpsShowdown ||
+          res.outcome?.triggerRpsShowdown ||
+          res.unlockedStampId === 'MC_RPS_SHOWDOWN' ||
+          res.outcome?.stampId === 'MC_RPS_SHOWDOWN'
+      );
+      if (isRpsTrigger) {
+        if (rpsDelayTimerRef.current) clearTimeout(rpsDelayTimerRef.current);
         setRpsPendingDelay(true);
-        timersRef.current.push(
-          setTimeout(() => {
-            setRpsPendingDelay(false);
-            closeAllDrawers();
-            setRpsPickerOpen(true);
-          }, 3500)
+        pushLiveToast(
+          {
+            kind: 'global-win',
+            tag: '✊✌️✋ เป่ายิ้งฉุบสายฟ้า!',
+            avatar: activePlayerRef.current?.avatar || DEFAULT_AVATAR,
+            emoji: '⚡',
+            title: 'เตรียมเลือกผู้ท้าชิงใน 3.5 วินาที...',
+            sub: 'ดวล Best of 3 ชิงทรัพย์ 25%+ (เสมอเดิมพันพุ่ง +25%)'
+          },
+          3600
         );
+        rpsDelayTimerRef.current = setTimeout(() => {
+          rpsDelayTimerRef.current = null;
+          setRpsPendingDelay(false);
+          closeAllDrawers();
+          setRpsPickerOpen(true);
+        }, 3500);
       }
 
       const friendMap = new Map(
@@ -797,7 +844,7 @@ export default function App() {
         loadCasinoData({ silent: true });
       }
     },
-    [updateSpinPhase, triggerFloatingDelta, loadCasinoData, closeAllDrawers]
+    [updateSpinPhase, triggerFloatingDelta, loadCasinoData, closeAllDrawers, pushLiveToast]
   );
 
   const handleFlipCard = useCallback(
@@ -852,7 +899,6 @@ export default function App() {
       return;
     }
 
-    // 🎟️ หักค่าตั๋วโยกสล็อตและแสดงตัวเลขลอยทันทีหลังดึงคันโยก (แยกจากผลอีเวนท์)
     if (res.spinFee > 0 && typeof res.balanceAfterFee === 'number') {
       setActivePlayer((curr) =>
         curr && curr.userId === res.userId
@@ -920,7 +966,6 @@ export default function App() {
       <LiveToastStack toasts={liveToasts} onDismiss={dismissToast} />
 
       <div className="cafe-app">
-        {/* 1. แถบบนมินิเปิดตัวจากขอบบน */}
         <EntranceBlock delay={0} from="top" style={{ flexShrink: 0 }}>
           <header className="mini-top-bar">
             <button
@@ -960,7 +1005,6 @@ export default function App() {
             </button>
 
             <div className="mini-right-group">
-              {/* 🟢 ป้ายสถานะไลฟ์เรียลไทม์ + จำนวนคนออนไลน์ */}
               <span
                 className={`live-status-pill is-${liveStatus}`}
                 title={
@@ -974,7 +1018,6 @@ export default function App() {
                 <span>{onlineCount}</span>
               </span>
 
-              {/* ⚖️ ปุ่มการ์ดหมายศาลเรืองแสง */}
               {activePlayer && mySummonsCount > 0 && (
                 <button
                   type="button"
@@ -1063,7 +1106,6 @@ export default function App() {
           </header>
         </EntranceBlock>
 
-        {/* 2. แถบลอยแลนด์มาร์ก 5 รูปทรง + ปุ่มลอยสมุดแสตมป์ + Leaderboard */}
         <EntranceBlock delay={0.08} from="top" style={{ flexShrink: 0 }}>
           <TopFloatingDeck
             landmarks={landmarks}
@@ -1079,7 +1121,6 @@ export default function App() {
           />
         </EntranceBlock>
 
-        {/* ลิ้นชักเมนูโปรไฟล์ & ตั้งค่า */}
         <FloatingDrawer isOpen={menuOpen} onClose={() => setMenuOpen(false)}>
           <div className="drawer-section">
             <div className="drawer-row-between">
@@ -1265,7 +1306,6 @@ export default function App() {
           </div>
         </FloatingDrawer>
 
-        {/* 3. เวทีหลัก: ตู้สล็อต + กล่องอีเวนท์ */}
         <main className="casino-stage">
           <SlotMachine
             spinPhase={spinPhase}
@@ -1374,15 +1414,8 @@ export default function App() {
           activePlayer={activePlayer}
           verifiedPin={verifiedPin}
           onlineUserIds={onlineUserIds}
-          onChallengeStarted={(match) => {
-            setRpsPickerOpen(false);
-            setRpsPendingDelay(false);
-            syncRpsMatch(match);
-          }}
-          onForceDismiss={() => {
-            setRpsPickerOpen(false);
-            setRpsPendingDelay(false);
-          }}
+          onChallengeStarted={handleRpsChallengeStarted}
+          onForceDismiss={handleRpsForceDismiss}
         />
 
         <RpsDuelModal

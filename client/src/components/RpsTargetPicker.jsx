@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -42,6 +42,11 @@ export default function RpsTargetPicker({
   const [bossTarget, setBossTarget] = useState(null);
   const [minStakeCoins, setMinStakeCoins] = useState(150);
 
+  const onChallengeStartedRef = useRef(onChallengeStarted);
+  useEffect(() => {
+    onChallengeStartedRef.current = onChallengeStarted;
+  }, [onChallengeStarted]);
+
   const fetchTargets = useCallback(async () => {
     if (!activePlayer?.userId) return;
     setLoading(true);
@@ -53,12 +58,12 @@ export default function RpsTargetPicker({
       setBossTarget(res.bossTarget || null);
       if (typeof res.minStakeCoins === 'number') setMinStakeCoins(res.minStakeCoins);
       if (res.activeMatch) {
-        onChallengeStarted?.(res.activeMatch);
+        onChallengeStartedRef.current?.(res.activeMatch);
       }
     } else {
       setErrorMsg(res.error || 'ไม่สามารถโหลดรายชื่อผู้ท้าชิงได้ค่ะ');
     }
-  }, [activePlayer?.userId, onChallengeStarted]);
+  }, [activePlayer?.userId]);
 
   useEffect(() => {
     if (isOpen) {
@@ -96,7 +101,7 @@ export default function RpsTargetPicker({
     if (!res.ok) {
       const msg = res.error || 'ไม่สามารถเปิดโต๊ะเป่ายิ้งฉุบได้ค่ะ';
       setErrorMsg(msg);
-      if (msg.includes('หมดเวลา') || msg.includes('ถูกใช้ไปแล้ว')) {
+      if (msg.includes('หมดเวลา') || msg.includes('ถูกใช้ไปแล้ว') || msg.includes('404')) {
         setTicketExpired(true);
       } else {
         fetchTargets();
@@ -104,7 +109,7 @@ export default function RpsTargetPicker({
       return;
     }
 
-    onChallengeStarted?.(res.match);
+    onChallengeStartedRef.current?.(res.match);
   };
 
   if (typeof document === 'undefined') return null;
@@ -174,7 +179,6 @@ export default function RpsTargetPicker({
 
               {errorMsg && <div className="court-picker-error">{errorMsg}</div>}
 
-              {/* รายชื่อสมาชิกจริงที่กำลังออนไลน์ */}
               <div className="court-section-label">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <Users {...ICON_BASE} size={13} /> สมาชิกที่กำลังออนไลน์อยู่หน้าเว็บ ({onlineTargets.length})
@@ -242,7 +246,6 @@ export default function RpsTargetPicker({
                 </div>
               )}
 
-              {/* น้องคอร์นจ๊อบ (AI อ่านทาง — พร้อมสู้ 24 ชม.) */}
               {bossTarget && (
                 <>
                   <div className="court-section-label" style={{ marginTop: 2 }}>

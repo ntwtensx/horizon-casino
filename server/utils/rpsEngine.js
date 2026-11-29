@@ -14,7 +14,7 @@ const WINS_NEEDED = 2;           // ชนะ 2 ใน 3 ยก
 const COUNTDOWN_DURATION_MS = 2100; // นับถอยหลัง 3 - 2 - 1 ก่อนเลือกทุกรอบ (700ms/เลข)
 const PICK_DURATION_MS = 10000;  // เวลาเลือกต่อยก 10 วินาที
 const REVEAL_DURATION_MS = 3400; // เวลาโชว์ยิงลำแสงปะทะและระเบิดแสง 3.4 วินาที
-const PENDING_TICKET_TTL_MS = 65000;
+const PENDING_TICKET_TTL_MS = 5 * 60 * 1000;
 
 const activeMatches = new Map();  // matchId -> match
 const userToMatch = new Map();    // userId -> matchId

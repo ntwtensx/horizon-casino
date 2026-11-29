@@ -31,7 +31,7 @@ const CHOICE_MAP = {
   PAPER: { emoji: '✋', label: 'กระดาษ' }
 };
 
-// ⚡ วาดเส้นสายฟ้าหักมุมแบบธรรมชาติ (Midpoint Displacement)
+// ⚡ วาดเส้นสายฟ้าหักมุมแบบธรรมชาติ
 function drawLightningBolt(ctx, x1, y1, x2, y2, displace, color, lineWidth, alpha = 1) {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -70,7 +70,6 @@ function drawEnergyBeam(ctx, x1, y1, x2, y2, thickness, glowColor, midColor) {
   ctx.save();
   ctx.lineCap = 'round';
 
-  // ชั้นนอกเรืองแสง
   ctx.strokeStyle = glowColor;
   ctx.globalAlpha = 0.36;
   ctx.lineWidth = thickness * 2.5;
@@ -81,7 +80,6 @@ function drawEnergyBeam(ctx, x1, y1, x2, y2, thickness, glowColor, midColor) {
   ctx.lineTo(x2, y2);
   ctx.stroke();
 
-  // ชั้นกลางสีพาสเทลสด
   ctx.strokeStyle = midColor;
   ctx.globalAlpha = 0.85;
   ctx.lineWidth = thickness * 1.25;
@@ -90,7 +88,6 @@ function drawEnergyBeam(ctx, x1, y1, x2, y2, thickness, glowColor, midColor) {
   ctx.lineTo(x2, y2);
   ctx.stroke();
 
-  // แกนกลางสีขาวจ้า
   ctx.strokeStyle = '#ffffff';
   ctx.globalAlpha = 0.98;
   ctx.lineWidth = Math.max(2.5, thickness * 0.48);
@@ -100,12 +97,11 @@ function drawEnergyBeam(ctx, x1, y1, x2, y2, thickness, glowColor, midColor) {
   ctx.stroke();
   ctx.restore();
 
-  // สายฟ้าแตกแขนงวิ่งพันรอบลำแสง
   drawLightningBolt(ctx, x1, y1, x2, y2, thickness * 1.15, '#ffffff', 1.8, 0.92);
   drawLightningBolt(ctx, x1, y1, x2, y2, thickness * 1.65, glowColor, 2.2, 0.78);
 }
 
-// ⚡ แคนวาสการดวลสายฟ้า 60 FPS (ชาร์จพลัง 2 ฝั่ง + ยิงลำแสงปะทะ + ระเบิดแสง)
+// ⚡ แคนวาสการดวลสายฟ้า 60 FPS
 function RpsLightningCanvas({
   status,
   leftCharged,
@@ -199,7 +195,6 @@ function RpsLightningCanvas({
       const rightX = width - leftX;
       const midX = width * 0.5;
 
-      // 1. ประกายชาร์จสายฟ้ารอบแกนพลังหลังเลือกอาวุธ
       if (st.status === 'PICKING' || st.status === 'COUNTDOWN') {
         if (st.leftCharged) {
           for (let i = 0; i < 3; i += 1) {
@@ -247,18 +242,15 @@ function RpsLightningCanvas({
           }
         }
 
-        // หากเสมอสะสม > 0 ให้มีประกายไฟฟ้าวิ่งเชื่อมตรงกลางเบาๆ
         if (st.ties > 0 && Math.random() < 0.25) {
           drawLightningBolt(ctx, leftX + 35, cy, rightX - 35, cy, 18, '#ffe694', 1.3, 0.35);
         }
       }
 
-      // 2. ลำแสงสายฟ้าปะทะกันและระเบิดแสงในเฟส REVEALING
       if (st.status === 'REVEALING' && st.revealStartedAtMs > 0) {
         const elapsed = Math.max(0, Date.now() - st.revealStartedAtMs);
         const out = st.lastRoundOutcome || 'TIE';
 
-        // Phase A (0 - 420ms): ยิงลำแสงจากทั้งสองฝั่งพุ่งเข้าชนกันที่ตรงกลาง
         if (elapsed < 420) {
           const p = Math.min(1, elapsed / 380);
           const lEnd = leftX + (midX - leftX) * p;
@@ -269,7 +261,6 @@ function RpsLightningCanvas({
             spawnSparks(midX, cy, 6, GOLD_PALETTE, 1.15);
           }
         } else if (elapsed < 1950) {
-          // Phase B (420 - 1150ms): ต้านพลังกันกลางเวที ➔ Phase C (1150 - 1950ms): ฝั่งชนะเร่งลำแสงดันทะลุ / เสมอสะสมพลังงานระเบิดกลางจอ
           let clashX = midX + Math.sin(elapsed * 0.045) * 10;
           let leftThick = 12;
           let rightThick = 12;
@@ -286,7 +277,6 @@ function RpsLightningCanvas({
               rightThick = 12 + eased * 10;
               leftThick = Math.max(3, 12 * (1 - eased * 0.78));
             } else {
-              // เสมอกัน: ปะทะกันตรงกลางจนลูกบอลพลาสมาขยายตัวเตรียมระเบิด
               clashX = midX + Math.sin(elapsed * 0.09) * 6;
               leftThick = 12 + eased * 6;
               rightThick = 12 + eased * 6;
@@ -296,7 +286,6 @@ function RpsLightningCanvas({
           drawEnergyBeam(ctx, leftX + 22, cy, clashX, cy, leftThick, '#ff7aa8', '#ffc4da');
           drawEnergyBeam(ctx, rightX - 22, cy, clashX, cy, rightThick, '#5da8ff', '#bfe0ff');
 
-          // แกนปะทะเรืองแสงตรงจุดชนกัน
           const orbR = out === 'TIE' && elapsed >= 1150 ? 18 + ((elapsed - 1150) / 760) * 18 : 16 + Math.random() * 7;
           ctx.save();
           const grad = ctx.createRadialGradient(clashX, cy, 2, clashX, cy, orbR * 1.9);
@@ -309,7 +298,6 @@ function RpsLightningCanvas({
           ctx.fill();
           ctx.restore();
 
-          // สายฟ้าฟาดแตกออกจากจุดปะทะ
           for (let i = 0; i < 3; i += 1) {
             const ang = Math.random() * Math.PI * 2;
             const len = 26 + Math.random() * 44;
@@ -327,7 +315,6 @@ function RpsLightningCanvas({
           }
           spawnSparks(clashX, cy, 4, GOLD_PALETTE, 1.05);
         } else {
-          // Phase D (1950ms+): ระเบิดแสงออกเต็มกำลัง!
           const boomX = out === 'CHALLENGER' ? rightX : out === 'OPPONENT' ? leftX : midX;
           const boomPalette =
             out === 'CHALLENGER' ? PINK_PALETTE : out === 'OPPONENT' ? BLUE_PALETTE : GOLD_PALETTE;
@@ -343,14 +330,12 @@ function RpsLightningCanvas({
 
           const postT = Math.max(0, 1 - (elapsed - 1950) / 1100);
           if (postT > 0.05) {
-            // ลำแสงของผู้ชนะส่องค้างจางลงหลังระเบิด
             if (out === 'CHALLENGER') {
               drawEnergyBeam(ctx, leftX + 22, cy, rightX, cy, 18 * postT, '#ff7aa8', '#ffd1e2');
             } else if (out === 'OPPONENT') {
               drawEnergyBeam(ctx, rightX - 22, cy, leftX, cy, 18 * postT, '#5da8ff', '#cde6ff');
             }
 
-            // สายฟ้าแตกกระจายจากจุดระเบิด
             for (let i = 0; i < 5; i += 1) {
               const ang = (Math.PI * 2 * i) / 5 + Math.random() * 0.6;
               const len = (45 + Math.random() * 70) * (0.4 + postT * 0.8);
@@ -370,7 +355,6 @@ function RpsLightningCanvas({
         }
       }
 
-      // วาดคลื่นกระแทกวงแหวนระเบิด
       for (let i = shockwaves.length - 1; i >= 0; i -= 1) {
         const sw = shockwaves[i];
         sw.r += (sw.maxR - sw.r) * 0.16;
@@ -391,7 +375,6 @@ function RpsLightningCanvas({
         ctx.restore();
       }
 
-      // วาดสะเก็ดไฟสายฟ้า
       for (let i = sparks.length - 1; i >= 0; i -= 1) {
         const s = sparks[i];
         s.x += s.vx;
@@ -453,6 +436,7 @@ export default function RpsDuelModal({
   const mySide = isChallenger ? match?.challenger : isOpponent ? match?.opponent : null;
   const enemySide = isChallenger ? match?.opponent : isOpponent ? match?.challenger : null;
   const isLockedOpen = isOpen && status !== 'FINISHED';
+  const isTimerExpired = isOpen && status !== 'FINISHED' && displayRemainingMs <= 0;
 
   // ล้างตัวเลือกเมื่อขึ้นรอบใหม่ และเด้งป๊อบอัพ "เลือก!" ทันทีที่เข้าเฟส PICKING
   useEffect(() => {
@@ -499,7 +483,7 @@ export default function RpsDuelModal({
     return undefined;
   }, [match?.matchId, match?.round, status, mySide?.picked, mySide?.choice]);
 
-  // ซิงก์ตัวนับเวลาลื่นๆ ทุก 40ms เพื่อให้กรอบเรืองแสงลดลงเนียนตา
+  // ซิงก์ตัวนับเวลาลื่นๆ ทุก 40ms
   useEffect(() => {
     if (!match) return;
     baseRemainingRef.current = Math.max(0, Number(match.remainingMs || 0));
@@ -516,7 +500,28 @@ export default function RpsDuelModal({
     return () => clearInterval(id);
   }, [isOpen, status]);
 
-  // 🔒 ล็อกปุ่มกลับ 2 วินาทีหลังจบเกม (กันเผลอกดข้ามหน้าสรุปผล)
+  // 🔄 ตัวซิงก์สำรองอัตโนมัติ: ถ้าตัวนับเวลาถึง 0 แล้วแพ็กเก็ต SSE ยังไม่มา ให้ดึงสถานะล่าสุดจากเซิร์ฟเวอร์ทันที (กันเกมค้าง)
+  useEffect(() => {
+    if (!match?.matchId || !activePlayerId || !isTimerExpired) return undefined;
+    let cancelled = false;
+
+    const pollState = async () => {
+      const res = await rpsApi.getActive(activePlayerId);
+      if (!cancelled && res?.ok && res.match) {
+        onMatchSync?.(res.match);
+      }
+    };
+
+    const firstId = setTimeout(pollState, 220);
+    const intervalId = setInterval(pollState, 750);
+    return () => {
+      cancelled = true;
+      clearTimeout(firstId);
+      clearInterval(intervalId);
+    };
+  }, [match?.matchId, status, isTimerExpired, activePlayerId, onMatchSync]);
+
+  // 🔒 ล็อกปุ่มกลับ 2 วินาทีหลังจบเกม
   useEffect(() => {
     if (status !== 'FINISHED' || !match?.matchId) {
       setReturnCooldownSec(0);
@@ -624,7 +629,6 @@ export default function RpsDuelModal({
     (lastOut === 'CHALLENGER' && isChallenger) || (lastOut === 'OPPONENT' && isOpponent);
   const isTieLastRound = lastOut === 'TIE';
 
-  // แบนเนอร์ความสูงคงที่
   let bannerKey = `${status}-${match.round}-${leftCharged}-${rightCharged}-${revealExploded}`;
   let bannerCls = 'tip';
   let bannerText = '⚡ เตรียมปล่อยสายฟ้า! เลือก ค้อน กรรไกร หรือ กระดาษ ให้ทันเวลา';
@@ -666,7 +670,6 @@ export default function RpsDuelModal({
   const cHand = CHOICE_MAP[c.choice] || { emoji: '❓', label: 'กำลังเปิด' };
   const oHand = CHOICE_MAP[o.choice] || { emoji: '❓', label: 'กำลังเปิด' };
 
-  // สัญลักษณ์บนแกนพลังซ้าย/ขวา
   const leftCoreEmoji =
     status === 'REVEALING'
       ? cHand.emoji
@@ -701,7 +704,6 @@ export default function RpsDuelModal({
           ? 'เตรียมพร้อม'
           : 'รอเลือก...';
 
-  // แรงสั่นสะเทือนเวทีตอนระเบิดแสง
   const arenaShake =
     status === 'REVEALING' && revealExploded
       ? { x: [-8, 8, -6, 6, -3, 0], y: [-3, 3, -2, 2, 0] }
@@ -720,13 +722,11 @@ export default function RpsDuelModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 360, damping: 28 }}
       >
-        {/* ออร่าไฟฟ้าพื้นหลัง 2 ฝ่าย */}
         <div className="rps-modal-bg-fx" aria-hidden="true">
           <div className={`rps-bg-aura left ${leftCharged ? 'is-charging' : ''}`} />
           <div className={`rps-bg-aura right ${rightCharged ? 'is-charging' : ''}`} />
         </div>
 
-        {/* ป๊อบอัพนับถอยหลัง 3 - 2 - 1 - เลือก! กลางจอทุกรอบ */}
         <AnimatePresence>
           {showCenterPopup && (
             <motion.div
@@ -756,7 +756,6 @@ export default function RpsDuelModal({
           )}
         </AnimatePresence>
 
-        {/* แถบหัวหน้าต่าง */}
         <div className="rps-duel-header">
           <span className="rps-duel-badge">
             <Zap {...ICON_BASE} size={14} />
@@ -767,7 +766,6 @@ export default function RpsDuelModal({
           </span>
         </div>
 
-        {/* ป้ายเดิมพัน % + ตัวคูณเสมอ */}
         <div className="rps-stake-panel">
           <div className="rps-stake-left">
             <span className="rps-stake-label">
@@ -792,7 +790,6 @@ export default function RpsDuelModal({
           </div>
         </div>
 
-        {/* แถบคู่กรณี ผู้ท้าชิง (ชมพูพาสเทล) vs ผู้ถูกท้า (ฟ้าพาสเทล) */}
         <div className="court-versus-row">
           <div className={`court-fighter-card side-plaintiff ${isChallenger ? 'is-me' : ''}`}>
             <img
@@ -849,7 +846,6 @@ export default function RpsDuelModal({
           </div>
         </div>
 
-        {/* แถบแจ้งเตือนความสูงคงที่ */}
         <div className="rps-alert-slot">
           <AnimatePresence mode="wait">
             <motion.div
@@ -867,11 +863,9 @@ export default function RpsDuelModal({
           </AnimatePresence>
         </div>
 
-        {/* เวทีกลางความสูงคงที่ */}
         <div className="rps-stage-slot">
           {status !== 'FINISHED' ? (
             <>
-              {/* เวทีปะทะลำแสงสายฟ้า (อยู่คงที่ตลอด COUNTDOWN -> PICKING -> REVEALING) */}
               <motion.div
                 className="rps-lightning-arena"
                 animate={arenaShake}
@@ -890,7 +884,6 @@ export default function RpsDuelModal({
                   <div key={`flash-${match.round}-${ties}`} className={`rps-arena-flash ${flashClass}`} />
                 )}
 
-                {/* แกนพลังฝั่งซ้าย (ผู้ท้าชิง) */}
                 <div
                   className={`rps-fighter-core side-left ${
                     leftCharged && status === 'PICKING' ? 'is-charged' : ''
@@ -904,7 +897,6 @@ export default function RpsDuelModal({
                   <span className="rps-core-tag">{leftCoreTag}</span>
                 </div>
 
-                {/* ป้ายกลางเวทีตอนกำลังชาร์จ */}
                 {status !== 'REVEALING' && (
                   <div className="rps-arena-center-hint">
                     {leftCharged && rightCharged
@@ -915,7 +907,6 @@ export default function RpsDuelModal({
                   </div>
                 )}
 
-                {/* แกนพลังฝั่งขวา (ผู้ถูกท้า) */}
                 <div
                   className={`rps-fighter-core side-right ${
                     rightCharged && status === 'PICKING' ? 'is-charged' : ''
@@ -930,7 +921,6 @@ export default function RpsDuelModal({
                 </div>
               </motion.div>
 
-              {/* โซนล่างความสูงคงที่: 3 ปุ่มกรอบเรืองแสงลดลง OR การ์ดสรุปการปะทะลำแสง */}
               <div className="rps-bottom-deck">
                 {status !== 'REVEALING' ? (
                   <div className="rps-choices-grid">
@@ -1014,7 +1004,6 @@ export default function RpsDuelModal({
               </div>
             </>
           ) : (
-            /* หน้าสรุปผลแพ้–ชนะ (ล็อกปุ่มกลับ 2 วิ กันเผลอกดข้าม) */
             verdict && (
               <motion.div
                 className={`court-verdict-box rps-verdict-fit ${didIWin ? 'is-win' : 'is-lose'}`}
