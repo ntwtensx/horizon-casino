@@ -185,18 +185,34 @@ export default function EventDisplay({
   const {
     outcome,
     previousBalance,
+    balanceAfterFee,
     newBalance,
     previousBankBalance,
+    bankAfterFee,
     newBankBalance,
     walletDelta,
     bankDelta,
+    outcomeWalletDelta,
+    outcomeBankDelta,
     usedBank
   } = spinResult;
 
   const tone = resolveEventTone(outcome);
   const stampTone = matchedStamp ? resolveStampTone(matchedStamp) : tone;
-  const wDelta = typeof walletDelta === 'number' ? walletDelta : Number(outcome.delta || 0);
-  const bDelta = typeof bankDelta === 'number' ? bankDelta : 0;
+  const startWallet = typeof balanceAfterFee === 'number' ? balanceAfterFee : previousBalance;
+  const startBank = typeof bankAfterFee === 'number' ? bankAfterFee : previousBankBalance;
+  const wDelta =
+    typeof outcomeWalletDelta === 'number'
+      ? outcomeWalletDelta
+      : typeof walletDelta === 'number'
+        ? walletDelta
+        : Number(outcome.delta || 0);
+  const bDelta =
+    typeof outcomeBankDelta === 'number'
+      ? outcomeBankDelta
+      : typeof bankDelta === 'number'
+        ? bankDelta
+        : 0;
   const walletDiffClass = wDelta > 0 ? 'diff-pos' : wDelta < 0 ? 'diff-neg' : 'diff-zero';
   const sink = outcome.sinkInfo;
   const cardKey = `${spinResult.scratchCount}-${outcome.headline}`;
@@ -249,7 +265,7 @@ export default function EventDisplay({
             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 4 }}
           >
             <Wallet {...ICON_BASE} size={14} />
-            <span>กระเป๋า: {Number(previousBalance || 0).toLocaleString()}</span>
+            <span>กระเป๋า: {Number(startWallet || 0).toLocaleString()}</span>
             <ArrowRight {...ICON_BASE} size={13} />
             <span>
               {Number(newBalance || 0).toLocaleString()} เหรียญ ({wDelta > 0 ? `+${wDelta.toLocaleString()}` : wDelta.toLocaleString()})
@@ -262,7 +278,7 @@ export default function EventDisplay({
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 4 }}
             >
               <Landmark {...ICON_BASE} size={14} />
-              <span>ธนาคาร: {Number(previousBankBalance || 0).toLocaleString()}</span>
+              <span>ธนาคาร: {Number(startBank || 0).toLocaleString()}</span>
               <ArrowRight {...ICON_BASE} size={13} />
               <span>
                 {Number(newBankBalance || 0).toLocaleString()} เหรียญ ({bDelta > 0 ? `+${bDelta.toLocaleString()}` : bDelta.toLocaleString()})

@@ -465,7 +465,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
     const currentSummons = isBot ? 0 : clampSummons(currentPlayer?.courtSummonsCount ?? sourceDoc.courtSummonsCount);
     const spinMeta = extractSpinMeta(sourceDoc);
 
-    // 🎟️ 1. หักค่าตั๋วโยกสล็อตแบบขั้นบันได
+    // 🎟️ 1. หักค่าตั๋วโยกสล็อตแบบขั้นบันได (ไม่แสดงในสมการคำนวณดวง)
     const spinFee = calculateSpinFee(currentWallet, currentBank);
     const feeCalc =
       spinFee > 0
@@ -508,6 +508,8 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
 
     let totalWalletDelta = finalWallet - currentWallet;
     let totalBankDelta = finalBank - currentBank;
+    const outcomeWalletDelta = finalWallet - feeCalc.newWallet;
+    const outcomeBankDelta = finalBank - feeCalc.newBank;
     const totalUsedBank = Number(feeCalc.usedBank || 0) + Number(balCalc.usedBank || 0);
 
     if (balCalc.usedBank > 0 && !outcome.seizeBank && !outcome.bankDirect) {
@@ -518,7 +520,6 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
     }
 
     if (spinFee > 0) {
-      appendEq(outcome, ` • 🎟️ ค่าตั๋วโยกสล็อต -${spinFee.toLocaleString()} เหรียญ (เผาลดเงินเฟ้อ)`);
       const prevSink = outcome.sinkInfo || { tipPct: 0, toTipJar: 0, burned: 0 };
       outcome.sinkInfo = {
         ...prevSink,
@@ -768,11 +769,15 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       ok: true,
       userId,
       previousBalance: currentWallet,
+      balanceAfterFee: feeCalc.newWallet,
       newBalance: updatedUser.walletBalance,
       previousBankBalance: currentBank,
+      bankAfterFee: feeCalc.newBank,
       newBankBalance: clampBank(updatedUser.bankBalance),
       walletDelta: totalWalletDelta,
       bankDelta: totalBankDelta,
+      outcomeWalletDelta,
+      outcomeBankDelta,
       usedBank: totalUsedBank,
       spinFee,
       scratchCount: updatedUser.scratchCount,

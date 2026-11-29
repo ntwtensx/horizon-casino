@@ -170,9 +170,9 @@ export default function App() {
     toastTimersRef.current.set(id, tid);
   }, []);
 
-  const triggerFloatingDelta = useCallback((deltaValue) => {
+  const triggerFloatingDelta = useCallback((deltaValue, prefix = '') => {
     if (!deltaValue) return;
-    setFloatingDelta({ id: Date.now() + Math.random(), value: deltaValue });
+    setFloatingDelta({ id: Date.now() + Math.random(), value: deltaValue, prefix });
     timersRef.current.push(setTimeout(() => setFloatingDelta(null), 1900));
   }, []);
 
@@ -282,7 +282,6 @@ export default function App() {
           );
           if (netDiff !== 0) triggerFloatingDelta(netDiff);
         } else if (payload.winnerRole && payload.winnerRole !== 'DRAW' && payload.amount > 0) {
-          // ประกาศข่าวสดให้คนอื่นในร้านเห็นผลคดี
           pushLiveToast(
             {
               kind: 'global-win',
@@ -600,7 +599,6 @@ export default function App() {
       return updated.sort((a, b) => a.displayName.localeCompare(b.displayName, 'th'));
     });
 
-    // เช็กเผื่อบัญชีนี้กำลังมีคดีค้างอยู่ในศาล (กันหนีคดีด้วยการรีเฟรช)
     courtApi.getActive(normalized.userId).then((res) => {
       if (res?.ok && res.match) {
         syncCourtMatch(res.match);
@@ -638,9 +636,18 @@ export default function App() {
           : curr
       );
 
+      // แสดงตัวเลขลอยเฉพาะผลของอีเวนท์ (ค่าตั๋วหักและลอยไปแล้วตอนดึงคันโยก)
       const combinedDelta =
-        (typeof res.walletDelta === 'number' ? res.walletDelta : Number(res.outcome?.delta || 0)) +
-        (typeof res.bankDelta === 'number' ? res.bankDelta : 0);
+        (typeof res.outcomeWalletDelta === 'number'
+          ? res.outcomeWalletDelta
+          : typeof res.walletDelta === 'number'
+            ? res.walletDelta
+            : Number(res.outcome?.delta || 0)) +
+        (typeof res.outcomeBankDelta === 'number'
+          ? res.outcomeBankDelta
+          : typeof res.bankDelta === 'number'
+            ? res.bankDelta
+            : 0);
 
       if (combinedDelta !== 0) {
         triggerFloatingDelta(combinedDelta);
@@ -752,6 +759,21 @@ export default function App() {
       return;
     }
 
+    // 🎟️ หักค่าตั๋วโยกสล็อตและแสดงตัวเลขลอยทันทีหลังดึงคันโยก (แยกจากผลอีเวนท์)
+    if (res.spinFee > 0 && typeof res.balanceAfterFee === 'number') {
+      setActivePlayer((curr) =>
+        curr && curr.userId === res.userId
+          ? {
+              ...curr,
+              walletBalance: res.balanceAfterFee,
+              bankBalance:
+                typeof res.bankAfterFee === 'number' ? res.bankAfterFee : curr.bankBalance || 0
+            }
+          : curr
+      );
+      triggerFloatingDelta(-res.spinFee, '🎟️ ');
+    }
+
     const brandNew = Boolean(res.unlockedStampId && !prevStamps.has(res.unlockedStampId));
     pendingPayloadRef.current = { res, brandNew };
     setSpinResult(res);
@@ -859,7 +881,7 @@ export default function App() {
                 <span>{onlineCount}</span>
               </span>
 
-              {/* ⚖️ ปุ่มการ์ดหมายศาลเรืองแสง (โผล่ทันทีเมื่อถือการ์ด >= 1 ใบ กดใช้เมื่อไรก็ได้) */}
+              {/* ⚖️ ปุ่มการ์ดหมายศาลเรืองแสง */}
               {activePlayer && mySummonsCount > 0 && (
                 <button
                   type="button"
@@ -902,6 +924,7 @@ export default function App() {
                           exit={{ opacity: 0, y: 44, scale: 0.9 }}
                           transition={{ duration: 0.55, ease: 'easeOut' }}
                         >
+                          {floatingDelta.prefix || ''}
                           {floatingDelta.value > 0
                             ? `+${floatingDelta.value.toLocaleString()}`
                             : floatingDelta.value.toLocaleString()}
