@@ -1,5 +1,5 @@
 // server/events/miracleEvents.js
-// 🌟 เครื่องยนต์ปาฏิหาริย์, กับดักความโลภ, กระเป๋าหล่น, ตรรกะวิบัติ & มัลติเพลเยอร์
+// 🌟 เครื่องยนต์ปาฏิหาริย์, กับดักความโลภ, กระเป๋าหล่น, ตรรกะวิบัติ & มัลติเพลเยอร์ (Revamp STEAL_SULTAN -> Safe Cracker 3 ชั้น)
 
 const { BASE_ECONOMIC_UNIT, ABSURD_DUAL_TUPLE } = require('./absurdAndMeta');
 const {
@@ -16,6 +16,8 @@ const {
 const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, worldState) => {
   const otherPlayers = roster.filter((p) => p.userId !== activePlayerId);
   const activePlayerObj = roster.find((p) => p.userId === activePlayerId);
+  const isBotPlayer =
+    activePlayerObj?.accountType === 'bot' || String(activePlayerId || '').startsWith('bot_');
   const myTitle = formatFriendTitle(activePlayerObj);
   const refBase = computeRiskRefBase(startBal, startBank);
   const totalNetWorth = startBal + startBank;
@@ -122,7 +124,7 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
           'MIRROR_COPY_CAT'
         ]
       : []),
-    ...(hasRichSultan ? ['STEAL_SULTAN', 'STEAL_SULTAN'] : []),
+    ...(hasRichSultan ? ['STEAL_SULTAN', 'STEAL_SULTAN', 'STEAL_SULTAN'] : []),
     ...(hasGoliath ? ['DAVID_VS_GOLIATH', 'DAVID_VS_GOLIATH'] : []),
     ...(otherPlayers.length >= 3 ? ['RUSSIAN_ROULETTE', 'RUSSIAN_ROULETTE'] : []),
     ...(canRankSwap ? ['REVERSE_RANK_SWAP'] : []),
@@ -732,26 +734,59 @@ const generateMiracleChaosEvent = (startBal, startBank, activePlayerId, roster, 
     );
   }
 
-  // 🥷 ปฏิบัติการปล้นสุลต่านอันดับ 1
+  // 🥷🔐 ปฏิบัติการปล้นสุลต่านอันดับ 1 (Revamp -> มินิเกมงัดตู้เซฟจับจังหวะ 3 ชั้น • บอทปล้นอัตโนมัติเหมือนเดิม)
   if (chosen === 'STEAL_SULTAN' && hasRichSultan) {
     const topSultan = [...otherPlayers].sort((a, b) => b.walletBalance - a.walletBalance)[0];
     const sTitle = formatFriendTitle(topSultan);
-    const stealPct = pickRandom([30, 40, 50, 55]);
-    const stolenAmt = Math.max(40, Math.round((topSultan.walletBalance * stealPct) / 100));
+
+    if (isBotPlayer) {
+      const stealPct = pickRandom([25, 35, 45]);
+      const stolenAmt = Math.max(40, Math.round((topSultan.walletBalance * stealPct) / 100));
+      return pack(
+        'MIRACLE',
+        '🥷 ปฏิบัติการปล้นสุลต่านอันดับ 1',
+        `บุกขโมยเงินจากกระเป๋าของ "${sTitle}" สำเร็จ +${stolenAmt.toLocaleString()} เหรียญ!`,
+        `สวมหน้ากากจอมโจรย่องเข้าห้อง VIP ของสุลต่าน "${sTitle}" แล้วกวาดเหรียญทองในกระเป๋าของเขามาถึง ${stealPct}% โอนเข้ากระเป๋าแบบเนียนกริบเลยค่ะ`,
+        stolenAmt,
+        `สุลต่าน ${sTitle} มีในกระเป๋า ${topSultan.walletBalance.toLocaleString()} ➔ ฉกมา ${stealPct}% ได้เงิน +${stolenAmt.toLocaleString()} เหรียญ! = ยอดได้รับสุทธิ +${stolenAmt.toLocaleString()} เหรียญทอง`,
+        [
+          ['👑', sTitle, `มี ${topSultan.walletBalance.toLocaleString()} เหรียญ`, 'win'],
+          ['🥷', `ฉกมา ${stealPct}%!`, 'ปฏิบัติการปล้นสุลต่าน', 'miracle'],
+          ['💰', `+${stolenAmt.toLocaleString()}`, 'โอนเข้ากระเป๋า!', 'miracle']
+        ],
+        [mutDelta(topSultan, -stolenAmt, `🥷 โดน ${myTitle} ย่องปล้นกระเป๋าสุลต่าน ${stealPct}%`, true)],
+        { stampId: 'MC_STEAL_SULTAN' }
+      );
+    }
+
     return pack(
       'MIRACLE',
-      '🥷 ปฏิบัติการปล้นสุลต่านอันดับ 1',
-      `บุกขโมยเงินจากกระเป๋าของ "${sTitle}" สำเร็จ +${stolenAmt.toLocaleString()} เหรียญ!`,
-      `คุณสวมหน้ากากจอมโจรย่องเข้าห้อง VIP ของสุลต่าน "${sTitle}" แล้วกวาดเหรียญทองในกระเป๋าของเขามาถึง ${stealPct}% โอนเข้ากระเป๋าคุณแบบเนียนกริบเลยค่ะ`,
-      stolenAmt,
-      `สุลต่าน ${sTitle} มีในกระเป๋า ${topSultan.walletBalance.toLocaleString()} ➔ ฉกมา ${stealPct}% ได้เงิน +${stolenAmt.toLocaleString()} เหรียญ! = ยอดได้รับสุทธิ +${stolenAmt.toLocaleString()} เหรียญทอง`,
+      '🔐 ปฏิบัติการงัดตู้เซฟสุลต่านอันดับ 1',
+      `แอบย่องถึงหน้าตู้เซฟของ "${sTitle}" แล้ว! เตรียมงัด 3 ชั้นชิงสูงสุด 55%!`,
+      `คุณสวมหน้ากากจอมโจรบุกถึงห้อง VIP ของสุลต่าน "${sTitle}" ที่มีเงินสด ${Number(
+        topSultan.walletBalance || 0
+      ).toLocaleString()} เหรียญ! เตรียมจับจังหวะงัดล็อก 3 ชั้น (20% ➔ 35% ➔ 55%) ระวังสัญญาณกันขโมยปรับ -250 เหรียญนะคะ`,
+      0,
+      `บุกตู้เซฟของ ${sTitle} (กระเป๋ามี ${Number(
+        topSultan.walletBalance || 0
+      ).toLocaleString()} เหรียญ) ➔ เปิดมินิเกมงัดเซฟ 3 ชั้น (20% / 35% / 55% • พลาดโดนปรับ -250 เหรียญ!) = รอผลปฏิบัติการ`,
       [
-        ['👑', sTitle, `มี ${topSultan.walletBalance.toLocaleString()} เหรียญ`, 'win'],
-        ['🥷', `ฉกมา ${stealPct}%!`, 'ปฏิบัติการปล้นสุลต่าน', 'miracle'],
-        ['💰', `+${stolenAmt.toLocaleString()}`, 'โอนเข้ากระเป๋าคุณ!', 'miracle']
+        ['👑', sTitle, `มี ${Number(topSultan.walletBalance || 0).toLocaleString()} เหรียญ`, 'win'],
+        ['🔐', 'ตู้เซฟ 3 ชั้น!', '20% ➔ 35% ➔ 55%', 'miracle'],
+        ['🥷', 'งัดเซฟใน 2.8 วิ!', 'พลาดโดนปรับ -250!', 'mult']
       ],
-      [mutDelta(topSultan, -stolenAmt, `🥷 โดน ${myTitle} ย่องปล้นกระเป๋าสุลต่าน ${stealPct}%`, true)],
-      { stampId: 'MC_STEAL_SULTAN' }
+      undefined,
+      {
+        stampId: 'MC_STEAL_SULTAN',
+        triggerSafeCracker: true,
+        safeTarget: {
+          userId: topSultan.userId,
+          displayName: topSultan.displayName,
+          nickname: topSultan.nickname || '',
+          avatar: topSultan.avatar || '',
+          walletBalance: Math.max(0, Number(topSultan.walletBalance || 0))
+        }
+      }
     );
   }
 

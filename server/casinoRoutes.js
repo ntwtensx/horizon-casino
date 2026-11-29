@@ -22,6 +22,7 @@ const {
 const liveHub = require('./utils/liveHub');
 const courtEngine = require('./utils/courtEngine');
 const rpsEngine = require('./utils/rpsEngine');
+const safeCrackerEngine = require('./utils/safeCrackerEngine');
 
 const router = express.Router();
 
@@ -44,7 +45,7 @@ const spinCooldownMap = new Map();
 const pinVerifyAttemptMap = new Map();
 const registerRateMap = new Map();
 
-// 🔒 คิวล็อกลำดับการเขียนยอดเงิน (ใช้ร่วมกันทั้งสล็อต, /cron-wake, ศาลคาเฟ่ และเป่ายิ้งฉุบ เพื่อกัน Race Condition)
+// 🔒 คิวล็อกลำดับการเขียนยอดเงิน (ใช้ร่วมกันทั้งสล็อต, /cron-wake, ศาลคาเฟ่, เป่ายิ้งฉุบ และงัดตู้เซฟ เพื่อกัน Race Condition)
 let spinQueueTail = Promise.resolve();
 function runWithSpinLock(taskFn) {
   const next = spinQueueTail.then(taskFn, taskFn);
@@ -83,7 +84,11 @@ const clampSummons = (val) =>
   Math.max(0, Math.min(courtEngine.MAX_SUMMONS_CARDS, Math.floor(Number(val || 0))));
 
 const isUserBusyInAnyMiniGame = (userId) =>
-  Boolean(courtEngine.isUserInMatch(userId) || rpsEngine.isUserInMatch(userId));
+  Boolean(
+    courtEngine.isUserInMatch(userId) ||
+      rpsEngine.isUserInMatch(userId) ||
+      safeCrackerEngine.isUserInSession(userId)
+  );
 
 // 🧮 อ่านประวัติสั้นๆ ของผู้เล่นเพื่อส่งให้ Soft Cooldown และอีเวนท์ย้อนเวลา (BR_39)
 function extractSpinMeta(existingDoc) {
@@ -452,7 +457,6 @@ rpsEngine.setSettlementHandler(async (match, verdict) => {
       Math.min(rpsEngine.MAX_STAKE_PCT, Math.round(Number(verdict.stakePct || rpsEngine.BASE_STAKE_PCT)))
     );
 
-    // คำนวณจากทรัพย์สินรวมทั้งหมดของผู้แพ้ (กระเป๋าที่เป็นบวก + ธนาคาร • ขั้นต่ำ 150 เหรียญ)
     const loserPositiveWallet = Math.max(0, Number(loserDoc.walletBalance || 0));
     const loserBank = clampBank(loserDoc.bankBalance || 0);
     const loserTotalWealth = loserPositiveWallet + loserBank;
@@ -464,7 +468,6 @@ rpsEngine.setSettlementHandler(async (match, verdict) => {
     const challengerLabel = match.challenger.nickname || match.challenger.displayName;
     const opponentLabel = match.opponent.nickname || match.opponent.displayName;
 
-    // ผู้แพ้โดนหักแบบ Waterfall (กระเป๋า ➔ ธนาคาร ➔ หนี้) • ผู้ชนะรับเงินสดเข้ากระเป๋าเต็มจำนวน
     const loserCalc = applyBalanceDelta({
       walletBalance: loserDoc.walletBalance,
       bankBalance: loserDoc.bankBalance,
@@ -543,7 +546,6 @@ rpsEngine.setSettlementHandler(async (match, verdict) => {
       reason: loserTxTitle
     };
 
-    // 📡 ประกาศผลเป่ายิ้งฉุบสดทั้งร้าน + อัปเดต Leaderboard ทันที
     liveHub.broadcast('RPS_SETTLED', {
       matchId: match.matchId,
       winnerRole: verdict.winnerRole,
@@ -583,6 +585,165 @@ rpsEngine.setSettlementHandler(async (match, verdict) => {
 });
 
 // ==========================================
+// 🔐 ผูกตัวปิดบัญชีโอนเงินจริงเมื่องัดตู้เซฟสุลต่านจบ (20%/35%/55% หรือปรับ -250 เหรียญ)
+// ==========================================
+safeCrackerEngine.setSettlementHandler(async (session, verdict) => {
+  return runWithSpinLock(async () => {
+    const [thiefDoc, targetDoc] = await Promise.all([
+      User.findOne({ discordId: verdict.thiefId }).lean(),
+      User.findOne({ discordId: verdict.targetId }).lean()
+    ]);
+
+    if (!thiefDoc || !targetDoc) {
+      return { amount: 0, penalty: 0, updates: [] };
+    }
+
+    const thiefLabel = verdict.thiefName || formatPlayerDoc(thiefDoc).displayName;
+    const targetLabel = verdict.targetName || formatPlayerDoc(targetDoc).displayName;
+
+    let amount = 0;
+    let penalty = 0;
+    let thiefCalc;
+    let targetCalc;
+    let thiefTxTitle;
+    let targetTxTitle;
+
+    if (verdict.succeeded) {
+      const targetWallet = Math.max(0, Number(targetDoc.walletBalance || 0));
+      const pct = Math.max(0, Math.min(55, Math.round(Number(verdict.finalPct || 20))));
+      amount = Math.max(safeCrackerEngine.MIN_LOOT_COINS, Math.round((targetWallet * pct) / 100));
+
+      // ดึงจากกระเป๋าสุลต่าน (ไม่แตะเงินฝากธนาคารเหมือนกติกา STEAL_SULTAN เดิม)
+      targetCalc = applyBalanceDelta({
+        walletBalance: targetDoc.walletBalance,
+        bankBalance: targetDoc.bankBalance,
+        delta: -amount,
+        walletOnly: true
+      });
+      thiefCalc = applyBalanceDelta({
+        walletBalance: thiefDoc.walletBalance,
+        bankBalance: thiefDoc.bankBalance,
+        delta: amount,
+        walletOnly: true
+      });
+
+      const layerTag = verdict.clearedLayers >= 3 ? 'เซฟแตก 3/3 ชั้น!' : `งัดผ่าน ${verdict.clearedLayers}/3 ชั้น`;
+      thiefTxTitle = `🔐 งัดตู้เซฟสุลต่าน ${targetLabel} สำเร็จ (${pct}% • ${layerTag})`;
+      targetTxTitle = `🥷 โดน ${thiefLabel} งัดตู้เซฟฉกกระเป๋าไป ${pct}% (${layerTag})`;
+    } else {
+      penalty = safeCrackerEngine.FAIL_PENALTY_COINS;
+      // พลาดสัญญาณกันขโมยดัง: หักค่าปรับจากผู้ปล้นแบบ Waterfall โอนเป็นค่าทำขวัญให้สุลต่าน
+      thiefCalc = applyBalanceDelta({
+        walletBalance: thiefDoc.walletBalance,
+        bankBalance: thiefDoc.bankBalance,
+        delta: -penalty,
+        walletOnly: false
+      });
+      targetCalc = applyBalanceDelta({
+        walletBalance: targetDoc.walletBalance,
+        bankBalance: targetDoc.bankBalance,
+        delta: penalty,
+        walletOnly: true
+      });
+
+      const failTag = verdict.reasonCode === 'ALARM_TIMEOUT' ? 'หมดเวลา' : 'กดพลาดโดนเลเซอร์';
+      thiefTxTitle = `🚨 งัดตู้เซฟ ${targetLabel} พลาด (${failTag}) โดนปรับค่าทำขวัญ`;
+      targetTxTitle = `🚨 จับ ${thiefLabel} แอบงัดตู้เซฟได้! รับค่าทำขวัญ +${penalty.toLocaleString()}`;
+    }
+
+    const thiefTx = buildTransaction({
+      type: verdict.succeeded ? 'FRIEND_IN' : 'FRIEND_OUT',
+      title: thiefTxTitle,
+      walletDelta: thiefCalc.walletDelta,
+      bankDelta: thiefCalc.bankDelta,
+      walletAfter: thiefCalc.newWallet,
+      bankAfter: thiefCalc.newBank
+    });
+
+    const targetTx = buildTransaction({
+      type: verdict.succeeded ? 'FRIEND_OUT' : 'FRIEND_IN',
+      title: targetTxTitle,
+      walletDelta: targetCalc.walletDelta,
+      bankDelta: targetCalc.bankDelta,
+      walletAfter: targetCalc.newWallet,
+      bankAfter: targetCalc.newBank
+    });
+
+    await User.bulkWrite(
+      [
+        {
+          updateOne: {
+            filter: { discordId: verdict.thiefId },
+            update: {
+              $set: { walletBalance: thiefCalc.newWallet, bankBalance: thiefCalc.newBank },
+              $push: { transactions: { $each: [thiefTx], $slice: -MAX_STATEMENT_ITEMS } }
+            }
+          }
+        },
+        {
+          updateOne: {
+            filter: { discordId: verdict.targetId },
+            update: {
+              $set: { walletBalance: targetCalc.newWallet, bankBalance: targetCalc.newBank },
+              $push: { transactions: { $each: [targetTx], $slice: -MAX_STATEMENT_ITEMS } }
+            }
+          }
+        }
+      ],
+      { ordered: false }
+    );
+
+    const thiefUpdate = {
+      userId: verdict.thiefId,
+      role: 'THIEF',
+      walletBalance: thiefCalc.newWallet,
+      bankBalance: thiefCalc.newBank,
+      walletDelta: thiefCalc.walletDelta,
+      bankDelta: thiefCalc.bankDelta,
+      reason: thiefTxTitle
+    };
+    const targetUpdate = {
+      userId: verdict.targetId,
+      role: 'TARGET',
+      walletBalance: targetCalc.newWallet,
+      bankBalance: targetCalc.newBank,
+      walletDelta: targetCalc.walletDelta,
+      bankDelta: targetCalc.bankDelta,
+      reason: targetTxTitle
+    };
+
+    liveHub.broadcast('SAFE_SETTLED', {
+      sessionId: session.sessionId,
+      succeeded: verdict.succeeded,
+      reasonCode: verdict.reasonCode,
+      clearedLayers: verdict.clearedLayers,
+      finalPct: verdict.finalPct,
+      amount,
+      penalty,
+      thief: {
+        userId: session.thief.userId,
+        displayName: thiefLabel,
+        avatar: session.thief.avatar
+      },
+      target: {
+        userId: session.target.userId,
+        displayName: targetLabel,
+        avatar: session.target.avatar
+      },
+      updates: [thiefUpdate, targetUpdate]
+    });
+
+    return {
+      amount,
+      penalty,
+      thief: thiefUpdate,
+      target: targetUpdate,
+      updates: [thiefUpdate, targetUpdate]
+    };
+  });
+});
+
+// ==========================================
 // 📡 เส้นทางไลฟ์เรียลไทม์ SSE + Presence (GET /api/casino/stream?userId=...)
 // ==========================================
 router.get('/stream', (req, res) => {
@@ -597,12 +758,16 @@ router.get('/stream', (req, res) => {
       if (existingRps) {
         liveHub.sendToClient(client, 'RPS_STATE', { match: existingRps });
       }
+      const existingSafe = safeCrackerEngine.getActiveSessionForUser(userId);
+      if (existingSafe) {
+        liveHub.sendToClient(client, 'SAFE_STATE', { session: existingSafe });
+      }
     }
   });
 });
 
 // ==========================================
-// ⚙️ แกนกลางปั่นสล็อต (รันภายใต้ Spin Lock + การ์ดหมายศาล + เป่ายิ้งฉุบ + SSE ทันที)
+// ⚙️ แกนกลางปั่นสล็อต (รันภายใต้ Spin Lock + หมายศาล + เป่ายิ้งฉุบ + งัดตู้เซฟ + SSE ทันที)
 // ==========================================
 async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
   return runWithSpinLock(async () => {
@@ -644,10 +809,16 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
     const grantedSummons = !isBot ? Math.max(0, Math.floor(Number(outcome.grantCourtSummons || 0))) : 0;
     const finalSummons = !isBot ? clampSummons(currentSummons + grantedSummons) : 0;
 
-    // ✊✌️✋ ออกตั๋วสิทธิ์เลือกคู่ท้าชิงเป่ายิ้งฉุบทันทีเมื่อปั่นเจอสล็อต 3 ช่อง ค้อน-กรรไกร-กระดาษ
+    // ✊✌️✋ ออกตั๋วสิทธิ์เลือกคู่ท้าชิงเป่ายิ้งฉุบทันทีเมื่อปั่นเจอสล็อต ค้อน-กรรไกร-กระดาษ
     const triggerRpsShowdown = Boolean(!isBot && outcome.triggerRpsShowdown);
     if (triggerRpsShowdown) {
       rpsEngine.grantPendingTicket(userId);
+    }
+
+    // 🔐 ออกตั๋วสิทธิ์งัดตู้เซฟสุลต่านเมื่อปั่นเจอ STEAL_SULTAN
+    const triggerSafeCracker = Boolean(!isBot && outcome.triggerSafeCracker && outcome.safeTarget?.userId);
+    if (triggerSafeCracker) {
+      safeCrackerEngine.grantPendingHeist(userId, outcome.safeTarget);
     }
 
     // 💸 3. คำนวณการเปลี่ยนยอด 2 บัญชี
@@ -721,7 +892,12 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       },
       $inc: { scratchCount: 1 },
       ...(validStampId ? { $addToSet: { collectedStamps: validStampId } } : {}),
-      ...(netPlayerChange !== 0 || outcome.seizeBank || totalBankDelta !== 0 || grantedSummons > 0 || triggerRpsShowdown
+      ...(netPlayerChange !== 0 ||
+      outcome.seizeBank ||
+      totalBankDelta !== 0 ||
+      grantedSummons > 0 ||
+      triggerRpsShowdown ||
+      triggerSafeCracker
         ? { $push: { transactions: { $each: [playerTx], $slice: -MAX_STATEMENT_ITEMS } } }
         : {})
     };
@@ -944,6 +1120,8 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       courtSummonsCount: savedSummonsCount,
       grantedSummons,
       triggerRpsShowdown,
+      triggerSafeCracker,
+      safeTarget: triggerSafeCracker ? outcome.safeTarget : null,
       lastScratchAt: lastScratchAtIso,
       outcome,
       unlockedStampId: validStampId || null,
@@ -1041,7 +1219,8 @@ router.get('/init', async (req, res) => {
       onlineCount: liveHub.getOnlineCount(),
       onlineUserIds: liveHub.getOnlineUserIds(),
       busyCourtUserIds: courtEngine.getBusyUserIds(),
-      busyRpsUserIds: rpsEngine.getBusyUserIds()
+      busyRpsUserIds: rpsEngine.getBusyUserIds(),
+      busySafeUserIds: safeCrackerEngine.getBusyUserIds()
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -1244,7 +1423,6 @@ router.post('/court/tap', (req, res) => {
 // ✊✌️✋ 1.6 เส้นทางเป่ายิ้งฉุบเดิมพันคาเฟ่ (Cafe RPS Showdown APIs)
 // ==========================================
 
-// 📋 ดึงรายชื่อเป้าหมายที่ออนไลน์อยู่ + น้องคอร์นจ๊อบ สำหรับหน้าต่างเลือกคู่ท้าชิงเป่ายิ้งฉุบ
 router.get('/rps/targets', async (req, res) => {
   setNoCacheHeaders(res);
   try {
@@ -1282,7 +1460,6 @@ router.get('/rps/targets', async (req, res) => {
   }
 });
 
-// 🔍 เช็กว่ามีโต๊ะเป่ายิ้งฉุบค้างอยู่หรือไม่ (กันหนีเกมด้วยการรีเฟรช)
 router.get('/rps/active/:userId', (req, res) => {
   setNoCacheHeaders(res);
   const userId = String(req.params.userId || '').trim();
@@ -1290,7 +1467,6 @@ router.get('/rps/active/:userId', (req, res) => {
   res.status(200).json({ ok: true, match });
 });
 
-// 🥊 เปิดโต๊ะท้าดวลเป่ายิ้งฉุบ (ใช้ตั๋วที่เพิ่งปั่นสล็อตได้ ➔ เด้งหน้าต่างดวลทั้ง 2 ฝั่งทันที)
 router.post('/rps/challenge', async (req, res) => {
   setNoCacheHeaders(res);
   try {
@@ -1342,7 +1518,6 @@ router.post('/rps/challenge', async (req, res) => {
       targetIsBot = isBotAccount(opponentDoc, cleanTargetId);
     }
 
-    // 🎟️ ตรวจและใช้สิทธิ์ตั๋วเป่ายิ้งฉุบที่เพิ่งได้จากสล็อต
     const hasTicket = rpsEngine.consumePendingTicket(cleanUserId);
     if (!hasTicket) {
       return res.status(400).json({
@@ -1386,7 +1561,6 @@ router.post('/rps/challenge', async (req, res) => {
   }
 });
 
-// ✋ ส่งตัวเลือก ค้อน / กรรไกร / กระดาษ (รันในหน่วยความจำ 0 DB hit เพื่อความไวสูงสุด)
 router.post('/rps/pick', (req, res) => {
   setNoCacheHeaders(res);
   const { userId, matchId, choice } = req.body || {};
@@ -1399,6 +1573,157 @@ router.post('/rps/pick', (req, res) => {
 
   const result = rpsEngine.submitPick(cleanMatchId, cleanUserId, choice);
   res.status(result.ok ? 200 : 400).json(result);
+});
+
+// ==========================================
+// 🔐 1.7 เส้นทางมินิเกมงัดตู้เซฟสุลต่าน 3 ชั้น (Cafe Safe Cracker APIs)
+// ==========================================
+
+// 🔍 เช็กว่ามีตู้เซฟที่กำลังงัดค้างอยู่หรือมีสิทธิ์รอเปิดหรือไม่
+router.get('/safe/active/:userId', (req, res) => {
+  setNoCacheHeaders(res);
+  const userId = String(req.params.userId || '').trim();
+  const session = userId ? safeCrackerEngine.getActiveSessionForUser(userId) : null;
+  const pendingEntry = userId ? safeCrackerEngine.getPendingHeist(userId) : null;
+  res.status(200).json({
+    ok: true,
+    session,
+    hasPendingHeist: Boolean(pendingEntry),
+    pendingTarget: pendingEntry ? pendingEntry.target : null
+  });
+});
+
+// 🔓 เริ่มเปิดหน้าต่างงัดตู้เซฟ (ใช้สิทธิ์หลังหน่วง 2.8 วิ ➔ เริ่มหมุนเข็มชั้นที่ 1 ทันที)
+router.post('/safe/start', async (req, res) => {
+  setNoCacheHeaders(res);
+  try {
+    const { userId, pin } = req.body || {};
+    const cleanUserId = String(userId || '').trim();
+
+    if (!cleanUserId) {
+      return res.status(400).json({ ok: false, error: 'ไม่พบรหัสผู้เล่นค่ะ' });
+    }
+
+    // หากมีห้องงัดค้างอยู่แล้ว ส่งคืนห้องเดิมเลย (กันกดเปิดซ้ำ)
+    const existing = safeCrackerEngine.getActiveSessionForUser(cleanUserId);
+    if (existing) {
+      return res.status(200).json({ ok: true, session: existing });
+    }
+
+    const thiefDoc = await User.findOne({ discordId: cleanUserId }).lean();
+    if (!thiefDoc) {
+      return res.status(404).json({ ok: false, error: 'ไม่พบบัญชีผู้เล่นค่ะ' });
+    }
+    if (isBotAccount(thiefDoc, cleanUserId)) {
+      return res.status(403).json({ ok: false, error: 'บอทไม่สามารถเล่นมินิเกมงัดตู้เซฟเองได้ค่ะ' });
+    }
+    if (!isPinAuthorized(thiefDoc, pin)) {
+      return res.status(403).json({ ok: false, error: 'รหัสผ่าน 4 หลักไม่ถูกต้อง กรุณายืนยันตัวตนใหม่ค่ะ 🔒' });
+    }
+    if (isUserBusyInAnyMiniGame(cleanUserId)) {
+      return res.status(409).json({ ok: false, error: 'คุณกำลังติดดวลมินิเกมอยู่ในห้องอื่นค่ะ' });
+    }
+
+    const pending = safeCrackerEngine.consumePendingHeist(cleanUserId);
+    if (!pending || !pending.target?.userId) {
+      return res.status(400).json({
+        ok: false,
+        error: 'สิทธิ์งัดตู้เซฟสุลต่านหมดเวลาหรือถูกใช้ไปแล้วค่ะ!'
+      });
+    }
+
+    // อ่านยอดกระเป๋าสุลต่านล่าสุดจากฐานข้อมูลเพื่อแสดงยอดปล้นตรงความจริง
+    const targetDoc = await User.findOne({ discordId: pending.target.userId }).lean();
+    const thiefFormatted = formatPlayerDoc(thiefDoc);
+    const targetFormatted = targetDoc ? formatPlayerDoc(targetDoc) : pending.target;
+
+    const created = safeCrackerEngine.createSession({
+      thief: {
+        userId: thiefFormatted.userId,
+        displayName: thiefFormatted.displayName,
+        nickname: thiefFormatted.nickname,
+        avatar: thiefFormatted.avatar
+      },
+      target: {
+        userId: targetFormatted.userId,
+        displayName: targetFormatted.displayName,
+        nickname: targetFormatted.nickname || '',
+        avatar: targetFormatted.avatar || DEFAULT_AVATAR,
+        walletBalance: Math.max(0, Number(targetFormatted.walletBalance || 0))
+      }
+    });
+
+    if (!created.ok) {
+      safeCrackerEngine.restorePendingHeist(cleanUserId, pending.target);
+      return res.status(409).json({ ok: false, error: created.error });
+    }
+
+    res.status(200).json({
+      ok: true,
+      session: created.session
+    });
+  } catch (err) {
+    console.error('[SafeCracker Start Error]:', err);
+    res.status(500).json({ ok: false, error: 'ไม่สามารถเปิดตู้เซฟได้ในขณะนี้ค่ะ' });
+  }
+});
+
+// 🎯 กดหยุดเข็มในชั้นปัจจุบัน (ตรวจฟิสิกส์ + ปิดยอดทันทีหากพลาดหรือผ่านครบ 3 ชั้น)
+router.post('/safe/stop', async (req, res) => {
+  setNoCacheHeaders(res);
+  try {
+    const { userId, sessionId, stoppedAngle, elapsedMs } = req.body || {};
+    const cleanUserId = String(userId || '').trim();
+    const cleanSessionId = String(sessionId || '').trim();
+
+    if (!cleanUserId || !cleanSessionId) {
+      return res.status(400).json({ ok: false, error: 'ข้อมูลไม่ครบถ้วนค่ะ' });
+    }
+
+    const result = await safeCrackerEngine.submitStop(cleanSessionId, cleanUserId, {
+      stoppedAngle: typeof stoppedAngle === 'number' ? stoppedAngle : Number(stoppedAngle),
+      elapsedMs: typeof elapsedMs === 'number' ? elapsedMs : Number(elapsedMs)
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    console.error('[SafeCracker Stop Error]:', err);
+    res.status(500).json({ ok: false, error: 'เกิดข้อผิดพลาดระหว่างปลดล็อกตู้เซฟค่ะ' });
+  }
+});
+
+// 🔓 เสี่ยงงัดล็อกชั้นถัดไป (ชั้น 2 หรือชั้น 3)
+router.post('/safe/next', (req, res) => {
+  setNoCacheHeaders(res);
+  const { userId, sessionId } = req.body || {};
+  const cleanUserId = String(userId || '').trim();
+  const cleanSessionId = String(sessionId || '').trim();
+
+  if (!cleanUserId || !cleanSessionId) {
+    return res.status(400).json({ ok: false, error: 'ข้อมูลไม่ครบถ้วนค่ะ' });
+  }
+
+  const result = safeCrackerEngine.advanceNextLayer(cleanSessionId, cleanUserId);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+// 🏃 หอบเงินที่งัดได้หนีทันที (รับ 20% หรือ 35% เข้ากระเป๋า)
+router.post('/safe/cashout', async (req, res) => {
+  setNoCacheHeaders(res);
+  try {
+    const { userId, sessionId } = req.body || {};
+    const cleanUserId = String(userId || '').trim();
+    const cleanSessionId = String(sessionId || '').trim();
+
+    if (!cleanUserId || !cleanSessionId) {
+      return res.status(400).json({ ok: false, error: 'ข้อมูลไม่ครบถ้วนค่ะ' });
+    }
+
+    const result = await safeCrackerEngine.cashOut(cleanSessionId, cleanUserId);
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    console.error('[SafeCracker Cashout Error]:', err);
+    res.status(500).json({ ok: false, error: 'ไม่สามารถปิดงานหอบเงินหนีได้ในขณะนี้ค่ะ' });
+  }
 });
 
 // ==========================================

@@ -28,9 +28,11 @@ import './styles/spin-tracker.css';
 import './styles/live-feed.css';
 import './styles/court-duel.css';
 import './styles/rps-duel.css';
+import './styles/safe-cracker.css';
 import { casinoApi } from './api';
 import { courtApi } from './utils/courtApi';
 import { rpsApi } from './utils/rpsApi';
+import { safeApi } from './utils/safeApi';
 import { fireOutcomeEffect, fireStampUnlockBurst } from './utils/celebrationEffects';
 import {
   formatRelativeThai,
@@ -46,6 +48,7 @@ import CourtSummonsPicker from './components/CourtSummonsPicker.jsx';
 import CourtDuelModal from './components/CourtDuelModal.jsx';
 import RpsTargetPicker from './components/RpsTargetPicker.jsx';
 import RpsDuelModal from './components/RpsDuelModal.jsx';
+import SafeCrackerModal from './components/SafeCrackerModal.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import SlotMachine from './components/SlotMachine.jsx';
 import EventDisplay from './components/EventDisplay.jsx';
@@ -119,6 +122,9 @@ export default function App() {
   const [rpsPendingDelay, setRpsPendingDelay] = useState(false);
   const [activeRpsMatch, setActiveRpsMatch] = useState(null);
 
+  const [safePendingDelay, setSafePendingDelay] = useState(false);
+  const [activeSafeSession, setActiveSafeSession] = useState(null);
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedLmId, setSelectedLmId] = useState(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -135,9 +141,11 @@ export default function App() {
 
   const timersRef = useRef([]);
   const rpsDelayTimerRef = useRef(null);
+  const safeDelayTimerRef = useRef(null);
   const toastTimersRef = useRef(new Map());
   const spinPhaseRef = useRef('IDLE');
   const activePlayerRef = useRef(null);
+  const verifiedPinRef = useRef('');
   const flippedRef = useRef([false, false, false]);
   const revealDoneRef = useRef(false);
   const pendingPayloadRef = useRef(null);
@@ -147,6 +155,10 @@ export default function App() {
   useEffect(() => {
     activePlayerRef.current = activePlayer;
   }, [activePlayer]);
+
+  useEffect(() => {
+    verifiedPinRef.current = verifiedPin;
+  }, [verifiedPin]);
 
   const syncCourtMatch = useCallback((nextMatch) => {
     if (!nextMatch?.matchId) return;
@@ -165,6 +177,21 @@ export default function App() {
         return prev;
       }
       return nextMatch;
+    });
+  }, []);
+
+  const syncSafeSession = useCallback((nextSession) => {
+    if (!nextSession?.sessionId) return;
+    setActiveSafeSession((prev) => {
+      if (
+        prev &&
+        prev.sessionId === nextSession.sessionId &&
+        prev.status === 'FINISHED' &&
+        nextSession.status !== 'FINISHED'
+      ) {
+        return prev;
+      }
+      return nextSession;
     });
   }, []);
 
@@ -274,6 +301,10 @@ export default function App() {
       if (rpsDelayTimerRef.current) {
         clearTimeout(rpsDelayTimerRef.current);
         rpsDelayTimerRef.current = null;
+      }
+      if (safeDelayTimerRef.current) {
+        clearTimeout(safeDelayTimerRef.current);
+        safeDelayTimerRef.current = null;
       }
       toastTimersRef.current.forEach((tid) => clearTimeout(tid));
       toastTimersRef.current.clear();
@@ -394,6 +425,91 @@ export default function App() {
               sub: `คว้า ${payload.stakePct}% (${Number(payload.amount).toLocaleString()} เหรียญ • สกอร์ ${payload.challengerScore}-${payload.opponentScore})`
             },
             6200
+          );
+        }
+        return;
+      }
+
+      // 🔐 E. สถานะตู้เซฟเรียลไทม์ (สำหรับผู้ปล้น)
+      if ((payload.type === 'SAFE_STATE' || payload.type === 'SAFE_RESULT') && payload.session) {
+        const s = payload.session;
+        if (myId && s.thief?.userId === myId) {
+          if (safeDelayTimerRef.current) {
+            clearTimeout(safeDelayTimerRef.current);
+            safeDelayTimerRef.current = null;
+          }
+          setSafePendingDelay(false);
+          closeAllDrawers();
+          syncSafeSession(s);
+        }
+        return;
+      }
+
+      // 🔐 F. ปฏิบัติการงัดตู้เซฟสุลต่านจบลง -> อัปเดตยอด Leaderboard + แจ้งสุลต่านและคนทั้งร้าน
+      if (payload.type === 'SAFE_SETTLED') {
+        const updates = Array.isArray(payload.updates) ? payload.updates : [];
+        const updateMap = new Map(updates.map((u) => [u.userId, u]));
+
+        if (updateMap.size > 0) {
+          setPlayers((prev) =>
+            prev.map((p) => {
+              const u = updateMap.get(p.userId);
+              if (!u) return p;
+              return { ...p, walletBalance: u.walletBalance, bankBalance: u.bankBalance };
+            })
+          );
+        }
+
+        const myUpdate = myId ? updateMap.get(myId) : null;
+        const amITargetSultan = Boolean(myId && payload.target?.userId === myId);
+        if (myUpdate) {
+          lastExternalSelfTouchMsRef.current = Date.now();
+          const netDiff = Number(myUpdate.walletDelta || 0) + Number(myUpdate.bankDelta || 0);
+          setActivePlayer((curr) =>
+            curr && curr.userId === myId
+              ? { ...curr, walletBalance: myUpdate.walletBalance, bankBalance: myUpdate.bankBalance }
+              : curr
+          );
+          if (netDiff !== 0) triggerFloatingDelta(netDiff);
+
+          // แจ้งเตือนสุลต่านเจ้าของตู้เซฟสดๆ
+          if (amITargetSultan) {
+            const thiefName = payload.thief?.displayName || 'จอมโจร';
+            pushLiveToast(
+              {
+                kind: payload.succeeded ? 'money-out' : 'money-in',
+                tag: payload.succeeded ? 'ตู้เซฟโดนงัด!' : 'จับโจรได้!',
+                avatar: payload.thief?.avatar || DEFAULT_AVATAR,
+                emoji: payload.succeeded ? '🥷' : '🚨',
+                amount: netDiff,
+                title: payload.succeeded
+                  ? `${thiefName} งัดตู้เซฟของคุณฉกไป ${payload.finalPct}%!`
+                  : `จับ ${thiefName} แอบงัดตู้เซฟได้! รับค่าทำขวัญ`,
+                sub: payload.succeeded
+                  ? `ผ่าน ${payload.clearedLayers}/3 ชั้น • ยอดกระเป๋าใหม่ ${Number(myUpdate.walletBalance || 0).toLocaleString()} เหรียญ`
+                  : `สัญญาณกันขโมยดังลั่นห้อง VIP • รับ +${Number(payload.penalty || 250).toLocaleString()} เหรียญ`
+              },
+              7200
+            );
+          }
+        } else {
+          const thiefName = payload.thief?.displayName || 'จอมโจร';
+          const targetName = payload.target?.displayName || 'สุลต่าน';
+          pushLiveToast(
+            {
+              kind: payload.succeeded ? 'global-win' : 'global-bad',
+              tag: payload.succeeded ? 'ปล้นสุลต่านสำเร็จ!' : 'สัญญาณกันขโมยดัง!',
+              avatar: payload.thief?.avatar || DEFAULT_AVATAR,
+              emoji: payload.succeeded ? '🔐' : '🚨',
+              amount: payload.succeeded ? Number(payload.amount || 0) : -Number(payload.penalty || 250),
+              title: payload.succeeded
+                ? `${thiefName} งัดเซฟ ${targetName} คว้า ${payload.finalPct}%!`
+                : `${thiefName} งัดเซฟ ${targetName} พลาดโดนปรับ!`,
+              sub: payload.succeeded
+                ? `ผ่าน ${payload.clearedLayers}/3 ชั้น ได้เงิน ${Number(payload.amount || 0).toLocaleString()} เหรียญ`
+                : `จ่ายค่าทำขวัญ ${Number(payload.penalty || 250).toLocaleString()} เหรียญให้ ${targetName}`
+            },
+            6000
           );
         }
         return;
@@ -576,7 +692,7 @@ export default function App() {
         );
       }
     },
-    [pushLiveToast, triggerFloatingDelta, closeAllDrawers, syncCourtMatch, syncRpsMatch]
+    [pushLiveToast, triggerFloatingDelta, closeAllDrawers, syncCourtMatch, syncRpsMatch, syncSafeSession]
   );
 
   const { liveStatus, onlineCount, onlineUserIds } = useCasinoLive({
@@ -636,7 +752,11 @@ export default function App() {
     return 'idle';
   }, [spinPhase, spinResult]);
 
-  const isBusy = spinPhase === 'SPINNING' || spinPhase === 'MENU_SHOW' || rpsPendingDelay;
+  const isBusy =
+    spinPhase === 'SPINNING' ||
+    spinPhase === 'MENU_SHOW' ||
+    rpsPendingDelay ||
+    safePendingDelay;
   const mySummonsCount = Math.max(0, Number(activePlayer?.courtSummonsCount || 0));
 
   const openBankModal = (tab = 'BANK') => {
@@ -671,6 +791,10 @@ export default function App() {
       clearTimeout(rpsDelayTimerRef.current);
       rpsDelayTimerRef.current = null;
     }
+    if (safeDelayTimerRef.current) {
+      clearTimeout(safeDelayTimerRef.current);
+      safeDelayTimerRef.current = null;
+    }
     revealDoneRef.current = false;
     pendingPayloadRef.current = null;
     flippedRef.current = [false, false, false];
@@ -684,11 +808,13 @@ export default function App() {
 
     setActivePlayer(normalized);
     setVerifiedPin(pin);
+    verifiedPinRef.current = pin;
     setAuthModalOpen(false);
     closeAllDrawers();
     setCourtPickerOpen(false);
     setRpsPickerOpen(false);
     setRpsPendingDelay(false);
+    setSafePendingDelay(false);
     setBankModalState({ open: false, tab: 'BANK' });
     updateSpinPhase('IDLE');
     setSpinProgress(0);
@@ -714,6 +840,17 @@ export default function App() {
     rpsApi.getActive(normalized.userId).then((res) => {
       if (res?.ok && res.match) {
         syncRpsMatch(res.match);
+      }
+    });
+    safeApi.getActive(normalized.userId).then(async (res) => {
+      if (!res?.ok) return;
+      if (res.session) {
+        syncSafeSession(res.session);
+      } else if (res.hasPendingHeist) {
+        const started = await safeApi.start({ userId: normalized.userId, pin });
+        if (started?.ok && started.session) {
+          syncSafeSession(started.session);
+        }
       }
     });
   };
@@ -769,7 +906,7 @@ export default function App() {
         timersRef.current.push(setTimeout(() => fireStampUnlockBurst(), 340));
       }
 
-      // ✊✌️✋ ปั่นเจอ ค้อน-กรรไกร-กระดาษ -> แยก Timer ต่างหากหน่วง 3.5 วิ แล้วเด้งเลือกคู่ท้าชิงทันที
+      // ✊✌️✋ ปั่นเจอ ค้อน-กรรไกร-กระดาษ -> หน่วง 3.5 วิ แล้วเด้งเลือกคู่ท้าชิง
       const isRpsTrigger = Boolean(
         res.triggerRpsShowdown ||
           res.outcome?.triggerRpsShowdown ||
@@ -796,6 +933,45 @@ export default function App() {
           closeAllDrawers();
           setRpsPickerOpen(true);
         }, 3500);
+      }
+
+      // 🔐 ปั่นเจอ STEAL_SULTAN -> หน่วง 2.8 วิ แล้วเปิดหน้าต่างงัดตู้เซฟสุลต่าน 3 ชั้นทันที
+      const isSafeTrigger = Boolean(res.triggerSafeCracker || res.outcome?.triggerSafeCracker);
+      if (isSafeTrigger) {
+        if (safeDelayTimerRef.current) clearTimeout(safeDelayTimerRef.current);
+        setSafePendingDelay(true);
+        const targetLabel =
+          res.safeTarget?.nickname?.trim() ||
+          res.safeTarget?.displayName ||
+          res.outcome?.safeTarget?.displayName ||
+          'สุลต่าน';
+        pushLiveToast(
+          {
+            kind: 'global-win',
+            tag: '🔐 พบตู้เซฟสุลต่าน!',
+            avatar: res.safeTarget?.avatar || DEFAULT_AVATAR,
+            emoji: '🥷',
+            title: `กำลังแอบย่องเข้าห้อง VIP ของ ${targetLabel}...`,
+            sub: 'เตรียมงัดล็อก 3 ชั้น (20% ➔ 35% ➔ 55%) ใน 2.8 วินาที!'
+          },
+          3000
+        );
+        const targetUserId = res.userId || activePlayerRef.current?.userId;
+        safeDelayTimerRef.current = setTimeout(async () => {
+          safeDelayTimerRef.current = null;
+          setSafePendingDelay(false);
+          closeAllDrawers();
+          if (!targetUserId) return;
+          const started = await safeApi.start({
+            userId: targetUserId,
+            pin: verifiedPinRef.current
+          });
+          if (started?.ok && started.session) {
+            syncSafeSession(started.session);
+          } else if (started?.error) {
+            setSpinError(started.error);
+          }
+        }, 2800);
       }
 
       const friendMap = new Map(
@@ -844,7 +1020,7 @@ export default function App() {
         loadCasinoData({ silent: true });
       }
     },
-    [updateSpinPhase, triggerFloatingDelta, loadCasinoData, closeAllDrawers, pushLiveToast]
+    [updateSpinPhase, triggerFloatingDelta, loadCasinoData, closeAllDrawers, pushLiveToast, syncSafeSession]
   );
 
   const handleFlipCard = useCallback(
@@ -1318,7 +1494,7 @@ export default function App() {
             outcome={spinResult?.outcome}
             outcomeType={spinResult?.outcome?.outcomeType}
             soundEnabled={soundEnabled}
-            disabled={!activePlayer || rpsPendingDelay}
+            disabled={!activePlayer || rpsPendingDelay || safePendingDelay}
             lastSpinAt={activePlayer?.lastScratchAt || null}
             latestGlobalSpin={latestGlobalSpin}
             onPullLever={handlePullLever}
@@ -1423,6 +1599,13 @@ export default function App() {
           activePlayerId={activePlayer?.userId || ''}
           onMatchSync={syncRpsMatch}
           onCloseFinished={() => setActiveRpsMatch(null)}
+        />
+
+        <SafeCrackerModal
+          session={activeSafeSession}
+          activePlayerId={activePlayer?.userId || ''}
+          onSessionSync={syncSafeSession}
+          onCloseFinished={() => setActiveSafeSession(null)}
         />
       </div>
     </>
