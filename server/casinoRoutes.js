@@ -21,12 +21,13 @@ const {
 } = require('./utils/economy');
 const liveHub = require('./utils/liveHub');
 const courtEngine = require('./utils/courtEngine');
+const rpsEngine = require('./utils/rpsEngine');
 
 const router = express.Router();
 
 const DEFAULT_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png';
 
-// 🤖 ข้อมูลประจำตัวของ "น้องคอร์นจ๊อบ" (บอทปลุกเว็บ & บอสประจำชั้นศาล)
+// 🤖 ข้อมูลประจำตัวของ "น้องคอร์นจ๊อบ" (บอทปลุกเว็บ & บอสมินิเกม)
 const CRON_BOT_ID = 'bot_cronjob';
 const CRON_BOT_PROFILE = {
   discordId: CRON_BOT_ID,
@@ -43,7 +44,7 @@ const spinCooldownMap = new Map();
 const pinVerifyAttemptMap = new Map();
 const registerRateMap = new Map();
 
-// 🔒 คิวล็อกลำดับการเขียนยอดเงิน (ใช้ร่วมกันทั้งสล็อต, /cron-wake และคำพิพากษาศาล เพื่อกัน Race Condition)
+// 🔒 คิวล็อกลำดับการเขียนยอดเงิน (ใช้ร่วมกันทั้งสล็อต, /cron-wake, ศาลคาเฟ่ และเป่ายิ้งฉุบ เพื่อกัน Race Condition)
 let spinQueueTail = Promise.resolve();
 function runWithSpinLock(taskFn) {
   const next = spinQueueTail.then(taskFn, taskFn);
@@ -80,6 +81,9 @@ function isPinAuthorized(userDoc, rawPin) {
 
 const clampSummons = (val) =>
   Math.max(0, Math.min(courtEngine.MAX_SUMMONS_CARDS, Math.floor(Number(val || 0))));
+
+const isUserBusyInAnyMiniGame = (userId) =>
+  Boolean(courtEngine.isUserInMatch(userId) || rpsEngine.isUserInMatch(userId));
 
 // 🧮 อ่านประวัติสั้นๆ ของผู้เล่นเพื่อส่งให้ Soft Cooldown และอีเวนท์ย้อนเวลา (BR_39)
 function extractSpinMeta(existingDoc) {
@@ -277,7 +281,6 @@ courtEngine.setSettlementHandler(async (match, verdict) => {
     const plaintiffLabel = match.plaintiff.nickname || match.plaintiff.displayName;
     const defendantLabel = match.defendant.nickname || match.defendant.displayName;
 
-    // เสมอ / โจทก์ไม่กดพร้อม (ยกฟ้อง ไม่มีการโอนเงิน)
     if (verdict.winnerRole === 'DRAW' || !verdict.winnerId || !verdict.loserId || verdict.amount <= 0) {
       liveHub.broadcast('COURT_SETTLED', {
         matchId: match.matchId,
@@ -315,7 +318,6 @@ courtEngine.setSettlementHandler(async (match, verdict) => {
     const winnerLabel = verdict.winnerName || formatPlayerDoc(winnerDoc).displayName;
     const loserLabel = verdict.loserName || formatPlayerDoc(loserDoc).displayName;
 
-    // ผู้แพ้โดนหักแบบ Waterfall (กระเป๋า ➔ ธนาคาร ➔ หนี้) • ผู้ชนะรับเงินสดเข้ากระเป๋าเต็มจำนวน
     const loserCalc = applyBalanceDelta({
       walletBalance: loserDoc.walletBalance,
       bankBalance: loserDoc.bankBalance,
@@ -398,7 +400,6 @@ courtEngine.setSettlementHandler(async (match, verdict) => {
       reason: loserTxTitle
     };
 
-    // 📡 ประกาศคำพิพากษาสดให้ทุกคนในร้าน + อัปเดต Leaderboard ทันที
     liveHub.broadcast('COURT_SETTLED', {
       matchId: match.matchId,
       winnerRole: verdict.winnerRole,
@@ -433,22 +434,175 @@ courtEngine.setSettlementHandler(async (match, verdict) => {
 });
 
 // ==========================================
+// ✊✌️✋ ผูกตัวปิดบัญชีโอนเงินจริงเมื่อเป่ายิ้งฉุบจบเกม (หัก 25%–75% จากทรัพย์สินทั้งหมดของผู้แพ้)
+// ==========================================
+rpsEngine.setSettlementHandler(async (match, verdict) => {
+  return runWithSpinLock(async () => {
+    const [winnerDoc, loserDoc] = await Promise.all([
+      User.findOne({ discordId: verdict.winnerId }).lean(),
+      User.findOne({ discordId: verdict.loserId }).lean()
+    ]);
+
+    if (!winnerDoc || !loserDoc) {
+      return { amount: 0, updates: [] };
+    }
+
+    const stakePct = Math.max(
+      rpsEngine.BASE_STAKE_PCT,
+      Math.min(rpsEngine.MAX_STAKE_PCT, Math.round(Number(verdict.stakePct || rpsEngine.BASE_STAKE_PCT)))
+    );
+
+    // คำนวณจากทรัพย์สินรวมทั้งหมดของผู้แพ้ (กระเป๋าที่เป็นบวก + ธนาคาร • ขั้นต่ำ 150 เหรียญ)
+    const loserPositiveWallet = Math.max(0, Number(loserDoc.walletBalance || 0));
+    const loserBank = clampBank(loserDoc.bankBalance || 0);
+    const loserTotalWealth = loserPositiveWallet + loserBank;
+    const rawAmount = Math.round((loserTotalWealth * stakePct) / 100);
+    const amount = Math.max(rpsEngine.MIN_STAKE_COINS, rawAmount);
+
+    const winnerLabel = verdict.winnerName || formatPlayerDoc(winnerDoc).displayName;
+    const loserLabel = verdict.loserName || formatPlayerDoc(loserDoc).displayName;
+    const challengerLabel = match.challenger.nickname || match.challenger.displayName;
+    const opponentLabel = match.opponent.nickname || match.opponent.displayName;
+
+    // ผู้แพ้โดนหักแบบ Waterfall (กระเป๋า ➔ ธนาคาร ➔ หนี้) • ผู้ชนะรับเงินสดเข้ากระเป๋าเต็มจำนวน
+    const loserCalc = applyBalanceDelta({
+      walletBalance: loserDoc.walletBalance,
+      bankBalance: loserDoc.bankBalance,
+      delta: -amount,
+      walletOnly: false
+    });
+    const winnerCalc = applyBalanceDelta({
+      walletBalance: winnerDoc.walletBalance,
+      bankBalance: winnerDoc.bankBalance,
+      delta: amount,
+      walletOnly: true
+    });
+
+    const tieSuffix = verdict.ties > 0 ? ` • เสมอ ${verdict.ties} ครั้ง ×${verdict.multiplier}` : '';
+    const winnerTxTitle = `✊ ชนะเป่ายิ้งฉุบ ${loserLabel} (ยึด ${stakePct}%${tieSuffix})`;
+    const loserTxTitle = `✌️ แพ้เป่ายิ้งฉุบ ${winnerLabel} (เสีย ${stakePct}%${tieSuffix})`;
+
+    const winnerTx = buildTransaction({
+      type: 'FRIEND_IN',
+      title: winnerTxTitle,
+      walletDelta: winnerCalc.walletDelta,
+      bankDelta: winnerCalc.bankDelta,
+      walletAfter: winnerCalc.newWallet,
+      bankAfter: winnerCalc.newBank
+    });
+
+    const loserTx = buildTransaction({
+      type: 'FRIEND_OUT',
+      title: loserTxTitle,
+      walletDelta: loserCalc.walletDelta,
+      bankDelta: loserCalc.bankDelta,
+      walletAfter: loserCalc.newWallet,
+      bankAfter: loserCalc.newBank
+    });
+
+    await User.bulkWrite(
+      [
+        {
+          updateOne: {
+            filter: { discordId: verdict.winnerId },
+            update: {
+              $set: { walletBalance: winnerCalc.newWallet, bankBalance: winnerCalc.newBank },
+              $push: { transactions: { $each: [winnerTx], $slice: -MAX_STATEMENT_ITEMS } }
+            }
+          }
+        },
+        {
+          updateOne: {
+            filter: { discordId: verdict.loserId },
+            update: {
+              $set: { walletBalance: loserCalc.newWallet, bankBalance: loserCalc.newBank },
+              $push: { transactions: { $each: [loserTx], $slice: -MAX_STATEMENT_ITEMS } }
+            }
+          }
+        }
+      ],
+      { ordered: false }
+    );
+
+    const winnerUpdate = {
+      userId: verdict.winnerId,
+      role: verdict.winnerRole,
+      walletBalance: winnerCalc.newWallet,
+      bankBalance: winnerCalc.newBank,
+      walletDelta: winnerCalc.walletDelta,
+      bankDelta: winnerCalc.bankDelta,
+      reason: winnerTxTitle
+    };
+    const loserUpdate = {
+      userId: verdict.loserId,
+      role: verdict.winnerRole === 'CHALLENGER' ? 'OPPONENT' : 'CHALLENGER',
+      walletBalance: loserCalc.newWallet,
+      bankBalance: loserCalc.newBank,
+      walletDelta: loserCalc.walletDelta,
+      bankDelta: loserCalc.bankDelta,
+      reason: loserTxTitle
+    };
+
+    // 📡 ประกาศผลเป่ายิ้งฉุบสดทั้งร้าน + อัปเดต Leaderboard ทันที
+    liveHub.broadcast('RPS_SETTLED', {
+      matchId: match.matchId,
+      winnerRole: verdict.winnerRole,
+      winnerId: verdict.winnerId,
+      winnerName: winnerLabel,
+      loserId: verdict.loserId,
+      loserName: loserLabel,
+      challengerScore: verdict.challengerScore,
+      opponentScore: verdict.opponentScore,
+      ties: verdict.ties,
+      multiplier: verdict.multiplier,
+      stakePct,
+      amount,
+      challenger: {
+        userId: match.challenger.userId,
+        displayName: challengerLabel,
+        avatar: match.challenger.avatar
+      },
+      opponent: {
+        userId: match.opponent.userId,
+        displayName: opponentLabel,
+        avatar: match.opponent.avatar,
+        isBot: Boolean(match.opponent.isBot)
+      },
+      updates: [winnerUpdate, loserUpdate]
+    });
+
+    return {
+      amount,
+      stakePct,
+      loserTotalWealth,
+      winner: winnerUpdate,
+      loser: loserUpdate,
+      updates: [winnerUpdate, loserUpdate]
+    };
+  });
+});
+
+// ==========================================
 // 📡 เส้นทางไลฟ์เรียลไทม์ SSE + Presence (GET /api/casino/stream?userId=...)
 // ==========================================
 router.get('/stream', (req, res) => {
   const userId = String(req.query.userId || '').trim();
   liveHub.addClient(req, res, userId, (client) => {
     if (userId) {
-      const existingMatch = courtEngine.getActiveMatchForUser(userId);
-      if (existingMatch) {
-        liveHub.sendToClient(client, 'COURT_STATE', { match: existingMatch });
+      const existingCourt = courtEngine.getActiveMatchForUser(userId);
+      if (existingCourt) {
+        liveHub.sendToClient(client, 'COURT_STATE', { match: existingCourt });
+      }
+      const existingRps = rpsEngine.getActiveMatchForUser(userId);
+      if (existingRps) {
+        liveHub.sendToClient(client, 'RPS_STATE', { match: existingRps });
       }
     }
   });
 });
 
 // ==========================================
-// ⚙️ แกนกลางปั่นสล็อต (รันภายใต้ Spin Lock + การ์ดหมายศาล + SSE ทันที)
+// ⚙️ แกนกลางปั่นสล็อต (รันภายใต้ Spin Lock + การ์ดหมายศาล + เป่ายิ้งฉุบ + SSE ทันที)
 // ==========================================
 async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
   return runWithSpinLock(async () => {
@@ -489,6 +643,12 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
     // ⚖️ คำนวณการ์ดหมายศาลที่ได้รับเพิ่ม (สูงสุด 3 ใบ • บอทไม่สะสมการ์ด)
     const grantedSummons = !isBot ? Math.max(0, Math.floor(Number(outcome.grantCourtSummons || 0))) : 0;
     const finalSummons = !isBot ? clampSummons(currentSummons + grantedSummons) : 0;
+
+    // ✊✌️✋ ออกตั๋วสิทธิ์เลือกคู่ท้าชิงเป่ายิ้งฉุบทันทีเมื่อปั่นเจอสล็อต 3 ช่อง ค้อน-กรรไกร-กระดาษ
+    const triggerRpsShowdown = Boolean(!isBot && outcome.triggerRpsShowdown);
+    if (triggerRpsShowdown) {
+      rpsEngine.grantPendingTicket(userId);
+    }
 
     // 💸 3. คำนวณการเปลี่ยนยอด 2 บัญชี
     const balCalc = applyBalanceDelta({
@@ -561,7 +721,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       },
       $inc: { scratchCount: 1 },
       ...(validStampId ? { $addToSet: { collectedStamps: validStampId } } : {}),
-      ...(netPlayerChange !== 0 || outcome.seizeBank || totalBankDelta !== 0 || grantedSummons > 0
+      ...(netPlayerChange !== 0 || outcome.seizeBank || totalBankDelta !== 0 || grantedSummons > 0 || triggerRpsShowdown
         ? { $push: { transactions: { $each: [playerTx], $slice: -MAX_STATEMENT_ITEMS } } }
         : {})
     };
@@ -783,6 +943,7 @@ async function executeSlotSpin({ userId, existingDoc, isBot = false }) {
       scratchCount: updatedUser.scratchCount,
       courtSummonsCount: savedSummonsCount,
       grantedSummons,
+      triggerRpsShowdown,
       lastScratchAt: lastScratchAtIso,
       outcome,
       unlockedStampId: validStampId || null,
@@ -879,7 +1040,8 @@ router.get('/init', async (req, res) => {
       stampCatalog: getMasterStampCatalog(),
       onlineCount: liveHub.getOnlineCount(),
       onlineUserIds: liveHub.getOnlineUserIds(),
-      busyCourtUserIds: courtEngine.getBusyUserIds()
+      busyCourtUserIds: courtEngine.getBusyUserIds(),
+      busyRpsUserIds: rpsEngine.getBusyUserIds()
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -890,7 +1052,6 @@ router.get('/init', async (req, res) => {
 // ⚖️ 1.5 เส้นทางศาลคาเฟ่ (Courtroom Duel APIs)
 // ==========================================
 
-// 📋 ดึงรายชื่อเป้าหมายที่ออนไลน์อยู่จริง + บอสน้องคอร์นจ๊อบ
 router.get('/court/targets', async (req, res) => {
   setNoCacheHeaders(res);
   try {
@@ -903,14 +1064,14 @@ router.get('/court/targets', async (req, res) => {
       .map((p) => ({
         ...p,
         isBot: false,
-        inMatch: courtEngine.isUserInMatch(p.userId)
+        inMatch: isUserBusyInAnyMiniGame(p.userId)
       }));
 
     const botFormatted = formatPlayerDoc(botDoc);
     const botTarget = {
       ...botFormatted,
       isBot: true,
-      inMatch: courtEngine.isUserInMatch(CRON_BOT_ID),
+      inMatch: isUserBusyInAnyMiniGame(CRON_BOT_ID),
       bossTag: 'บอส AI โหดพิเศษ (Overclock)'
     };
 
@@ -930,7 +1091,6 @@ router.get('/court/targets', async (req, res) => {
   }
 });
 
-// 🔍 เช็กว่าผู้เล่นมีคดีค้างอยู่ในศาลหรือไม่ (ใช้ตอนล็อกอินหรือรีเฟรชหน้าเว็บ)
 router.get('/court/active/:userId', (req, res) => {
   setNoCacheHeaders(res);
   const userId = String(req.params.userId || '').trim();
@@ -938,7 +1098,6 @@ router.get('/court/active/:userId', (req, res) => {
   res.status(200).json({ ok: true, match });
 });
 
-// 📨 ยื่นหมายศาลสั่งฟ้อง (หักการ์ด 1 ใบแบบ Atomic แล้วเด้งห้องศาลทั้ง 2 ฝั่งทันที)
 router.post('/court/challenge', async (req, res) => {
   setNoCacheHeaders(res);
   try {
@@ -963,14 +1122,13 @@ router.post('/court/challenge', async (req, res) => {
     if (!isPinAuthorized(plaintiffDoc, pin)) {
       return res.status(403).json({ ok: false, error: 'รหัสผ่าน 4 หลักไม่ถูกต้อง กรุณายืนยันตัวตนใหม่ค่ะ 🔒' });
     }
-    if (courtEngine.isUserInMatch(cleanUserId)) {
-      return res.status(409).json({ ok: false, error: 'คุณกำลังติดคดีอยู่ในศาลอีกห้องค่ะ' });
+    if (isUserBusyInAnyMiniGame(cleanUserId)) {
+      return res.status(409).json({ ok: false, error: 'คุณกำลังติดดวลมินิเกมอยู่ในห้องอื่นค่ะ' });
     }
-    if (courtEngine.isUserInMatch(cleanTargetId)) {
-      return res.status(409).json({ ok: false, error: 'เป้าหมายกำลังขึ้นศาลอยู่ในคดีอื่น กรุณารอสักครู่ค่ะ' });
+    if (isUserBusyInAnyMiniGame(cleanTargetId)) {
+      return res.status(409).json({ ok: false, error: 'เป้าหมายกำลังดวลมินิเกมอยู่ในห้องอื่น กรุณารอสักครู่ค่ะ' });
     }
 
-    // ตรวจสอบเป้าหมาย (น้องคอร์นจ๊อบท้าได้ตลอด • คนจริงต้องกำลังออนไลน์อยู่เท่านั้น)
     let defendantDoc = null;
     let targetIsBot = false;
 
@@ -991,7 +1149,6 @@ router.post('/court/challenge', async (req, res) => {
       targetIsBot = isBotAccount(defendantDoc, cleanTargetId);
     }
 
-    // 🎴 หักการ์ดหมายศาล 1 ใบแบบ Atomic (กันกดย้ำฟ้องเบิ้ล)
     const deductedPlaintiff = await User.findOneAndUpdate(
       { discordId: cleanUserId, courtSummonsCount: { $gte: 1 } },
       { $inc: { courtSummonsCount: -1 } },
@@ -1026,7 +1183,6 @@ router.post('/court/challenge', async (req, res) => {
     });
 
     if (!created.ok) {
-      // คืนการ์ดให้หากสร้างห้องไม่สำเร็จ
       await User.findOneAndUpdate(
         { discordId: cleanUserId },
         { $inc: { courtSummonsCount: 1 } }
@@ -1045,7 +1201,6 @@ router.post('/court/challenge', async (req, res) => {
   }
 });
 
-// ✅ กดยืนยัน "พร้อมขึ้นศาล"
 router.post('/court/ready', async (req, res) => {
   setNoCacheHeaders(res);
   try {
@@ -1071,7 +1226,6 @@ router.post('/court/ready', async (req, res) => {
   }
 });
 
-// 🖱️ ส่งชุดคลิกรัวดันแถบสีแบบ Batch (รันในหน่วยความจำ 0 DB hit เพื่อความลื่นสูงสุด)
 router.post('/court/tap', (req, res) => {
   setNoCacheHeaders(res);
   const { userId, matchId, taps } = req.body || {};
@@ -1083,6 +1237,167 @@ router.post('/court/tap', (req, res) => {
   }
 
   const result = courtEngine.submitTaps(cleanMatchId, cleanUserId, taps);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+// ==========================================
+// ✊✌️✋ 1.6 เส้นทางเป่ายิ้งฉุบเดิมพันคาเฟ่ (Cafe RPS Showdown APIs)
+// ==========================================
+
+// 📋 ดึงรายชื่อเป้าหมายที่ออนไลน์อยู่ + น้องคอร์นจ๊อบ สำหรับหน้าต่างเลือกคู่ท้าชิงเป่ายิ้งฉุบ
+router.get('/rps/targets', async (req, res) => {
+  setNoCacheHeaders(res);
+  try {
+    const requesterId = String(req.query.userId || '').trim();
+    const [botDoc, roster] = await Promise.all([ensureCronBotUser(), buildPlayersRoster()]);
+
+    const onlineSet = new Set(liveHub.getOnlineUserIds());
+    const onlineHumans = roster
+      .filter((p) => p.accountType !== 'bot' && p.userId !== requesterId && onlineSet.has(p.userId))
+      .map((p) => ({
+        ...p,
+        isBot: false,
+        inMatch: isUserBusyInAnyMiniGame(p.userId)
+      }));
+
+    const botFormatted = formatPlayerDoc(botDoc);
+    const botTarget = {
+      ...botFormatted,
+      isBot: true,
+      inMatch: isUserBusyInAnyMiniGame(CRON_BOT_ID),
+      bossTag: 'AI อ่านทาง (Adaptive)'
+    };
+
+    res.status(200).json({
+      ok: true,
+      baseStakePct: rpsEngine.BASE_STAKE_PCT,
+      maxStakePct: rpsEngine.MAX_STAKE_PCT,
+      minStakeCoins: rpsEngine.MIN_STAKE_COINS,
+      onlineTargets: onlineHumans,
+      bossTarget: botTarget,
+      activeMatch: requesterId ? rpsEngine.getActiveMatchForUser(requesterId) : null
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 🔍 เช็กว่ามีโต๊ะเป่ายิ้งฉุบค้างอยู่หรือไม่ (กันหนีเกมด้วยการรีเฟรช)
+router.get('/rps/active/:userId', (req, res) => {
+  setNoCacheHeaders(res);
+  const userId = String(req.params.userId || '').trim();
+  const match = userId ? rpsEngine.getActiveMatchForUser(userId) : null;
+  res.status(200).json({ ok: true, match });
+});
+
+// 🥊 เปิดโต๊ะท้าดวลเป่ายิ้งฉุบ (ใช้ตั๋วที่เพิ่งปั่นสล็อตได้ ➔ เด้งหน้าต่างดวลทั้ง 2 ฝั่งทันที)
+router.post('/rps/challenge', async (req, res) => {
+  setNoCacheHeaders(res);
+  try {
+    const { userId, pin, targetId } = req.body || {};
+    const cleanUserId = String(userId || '').trim();
+    const cleanTargetId = String(targetId || '').trim();
+
+    if (!cleanUserId || !cleanTargetId) {
+      return res.status(400).json({ ok: false, error: 'กรุณาเลือกผู้ท้าชิงเป่ายิ้งฉุบค่ะ' });
+    }
+    if (cleanUserId === cleanTargetId) {
+      return res.status(400).json({ ok: false, error: 'ไม่สามารถเป่ายิ้งฉุบกับตัวเองได้ค่ะ!' });
+    }
+
+    const challengerDoc = await User.findOne({ discordId: cleanUserId }).lean();
+    if (!challengerDoc) {
+      return res.status(404).json({ ok: false, error: 'ไม่พบบัญชีผู้ท้าชิงค่ะ' });
+    }
+    if (isBotAccount(challengerDoc, cleanUserId)) {
+      return res.status(403).json({ ok: false, error: 'บอทไม่สามารถกดเปิดโต๊ะเองได้ค่ะ' });
+    }
+    if (!isPinAuthorized(challengerDoc, pin)) {
+      return res.status(403).json({ ok: false, error: 'รหัสผ่าน 4 หลักไม่ถูกต้อง กรุณายืนยันตัวตนใหม่ค่ะ 🔒' });
+    }
+    if (isUserBusyInAnyMiniGame(cleanUserId)) {
+      return res.status(409).json({ ok: false, error: 'คุณกำลังติดดวลมินิเกมอยู่ในห้องอื่นค่ะ' });
+    }
+    if (isUserBusyInAnyMiniGame(cleanTargetId)) {
+      return res.status(409).json({ ok: false, error: 'เป้าหมายกำลังติดดวลมินิเกมอยู่ กรุณาเลือกคนอื่นค่ะ' });
+    }
+
+    let opponentDoc = null;
+    let targetIsBot = false;
+
+    if (cleanTargetId === CRON_BOT_ID) {
+      opponentDoc = await ensureCronBotUser();
+      targetIsBot = true;
+    } else {
+      if (!liveHub.isUserOnline(cleanTargetId)) {
+        return res.status(409).json({
+          ok: false,
+          error: 'เป้าหมายเพิ่งออฟไลน์ไปแล้ว กรุณาเลือกคนที่กำลังออนไลน์อยู่ค่ะ'
+        });
+      }
+      opponentDoc = await User.findOne({ discordId: cleanTargetId }).lean();
+      if (!opponentDoc) {
+        return res.status(404).json({ ok: false, error: 'ไม่พบข้อมูลคู่ท้าชิงในระบบค่ะ' });
+      }
+      targetIsBot = isBotAccount(opponentDoc, cleanTargetId);
+    }
+
+    // 🎟️ ตรวจและใช้สิทธิ์ตั๋วเป่ายิ้งฉุบที่เพิ่งได้จากสล็อต
+    const hasTicket = rpsEngine.consumePendingTicket(cleanUserId);
+    if (!hasTicket) {
+      return res.status(400).json({
+        ok: false,
+        error: 'สิทธิ์เปิดโต๊ะเป่ายิ้งฉุบหมดเวลาหรือถูกใช้ไปแล้วค่ะ!'
+      });
+    }
+
+    const cFormatted = formatPlayerDoc(challengerDoc);
+    const oFormatted = formatPlayerDoc(opponentDoc);
+
+    const created = rpsEngine.createMatch({
+      challenger: {
+        userId: cFormatted.userId,
+        displayName: cFormatted.displayName,
+        nickname: cFormatted.nickname,
+        avatar: cFormatted.avatar,
+        isBot: false
+      },
+      opponent: {
+        userId: oFormatted.userId,
+        displayName: oFormatted.displayName,
+        nickname: oFormatted.nickname,
+        avatar: oFormatted.avatar,
+        isBot: targetIsBot
+      }
+    });
+
+    if (!created.ok) {
+      rpsEngine.restorePendingTicket(cleanUserId);
+      return res.status(409).json({ ok: false, error: created.error });
+    }
+
+    res.status(200).json({
+      ok: true,
+      match: created.match
+    });
+  } catch (err) {
+    console.error('[RPS Challenge Error]:', err);
+    res.status(500).json({ ok: false, error: 'ไม่สามารถเปิดโต๊ะเป่ายิ้งฉุบได้ในขณะนี้ค่ะ' });
+  }
+});
+
+// ✋ ส่งตัวเลือก ค้อน / กรรไกร / กระดาษ (รันในหน่วยความจำ 0 DB hit เพื่อความไวสูงสุด)
+router.post('/rps/pick', (req, res) => {
+  setNoCacheHeaders(res);
+  const { userId, matchId, choice } = req.body || {};
+  const cleanUserId = String(userId || '').trim();
+  const cleanMatchId = String(matchId || '').trim();
+
+  if (!cleanUserId || !cleanMatchId) {
+    return res.status(400).json({ ok: false, error: 'ข้อมูลไม่ครบถ้วนค่ะ' });
+  }
+
+  const result = rpsEngine.submitPick(cleanMatchId, cleanUserId, choice);
   res.status(result.ok ? 200 : 400).json(result);
 });
 

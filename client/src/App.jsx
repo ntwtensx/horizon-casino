@@ -27,8 +27,10 @@ import './styles/theme-fx.css';
 import './styles/spin-tracker.css';
 import './styles/live-feed.css';
 import './styles/court-duel.css';
+import './styles/rps-duel.css';
 import { casinoApi } from './api';
 import { courtApi } from './utils/courtApi';
+import { rpsApi } from './utils/rpsApi';
 import { fireOutcomeEffect, fireStampUnlockBurst } from './utils/celebrationEffects';
 import {
   formatRelativeThai,
@@ -42,6 +44,8 @@ import TopFloatingDeck from './components/TopFloatingDeck.jsx';
 import LiveToastStack from './components/LiveToastStack.jsx';
 import CourtSummonsPicker from './components/CourtSummonsPicker.jsx';
 import CourtDuelModal from './components/CourtDuelModal.jsx';
+import RpsTargetPicker from './components/RpsTargetPicker.jsx';
+import RpsDuelModal from './components/RpsDuelModal.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import SlotMachine from './components/SlotMachine.jsx';
 import EventDisplay from './components/EventDisplay.jsx';
@@ -99,7 +103,7 @@ export default function App() {
   const [landmarks, setLandmarks] = useState(DEFAULT_LANDMARKS);
   const [tipJar, setTipJar] = useState(400);
   const [depositFeePct, setDepositFeePct] = useState(5);
-  const [stampCatalog, setStampCatalog] = useState({ totalStamps: 201, categories: [], stamps: [] });
+  const [stampCatalog, setStampCatalog] = useState({ totalStamps: 202, categories: [], stamps: [] });
   const [loadingInit, setLoadingInit] = useState(true);
 
   const [activePlayer, setActivePlayer] = useState(null);
@@ -110,6 +114,10 @@ export default function App() {
 
   const [courtPickerOpen, setCourtPickerOpen] = useState(false);
   const [activeCourtMatch, setActiveCourtMatch] = useState(null);
+
+  const [rpsPickerOpen, setRpsPickerOpen] = useState(false);
+  const [rpsPendingDelay, setRpsPendingDelay] = useState(false);
+  const [activeRpsMatch, setActiveRpsMatch] = useState(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedLmId, setSelectedLmId] = useState(null);
@@ -143,6 +151,17 @@ export default function App() {
   const syncCourtMatch = useCallback((nextMatch) => {
     if (!nextMatch?.matchId) return;
     setActiveCourtMatch((prev) => {
+      if (prev && prev.matchId === nextMatch.matchId && prev.status === 'FINISHED' && nextMatch.status !== 'FINISHED') {
+        return prev;
+      }
+      return nextMatch;
+    });
+  }, []);
+
+  // อัปเดตสถานะโต๊ะเป่ายิ้งฉุบอย่างปลอดภัย
+  const syncRpsMatch = useCallback((nextMatch) => {
+    if (!nextMatch?.matchId) return;
+    setActiveRpsMatch((prev) => {
       if (prev && prev.matchId === nextMatch.matchId && prev.status === 'FINISHED' && nextMatch.status !== 'FINISHED') {
         return prev;
       }
@@ -236,7 +255,7 @@ export default function App() {
     };
   }, [loadCasinoData, clearTimers]);
 
-  // 📡 จัดการสัญญาณไลฟ์เรียลไทม์จากเซิร์ฟเวอร์ (SSE: สล็อต + ธนาคาร + ศาลคาเฟ่)
+  // 📡 จัดการสัญญาณไลฟ์เรียลไทม์จากเซิร์ฟเวอร์ (SSE: สล็อต + ธนาคาร + ศาลคาเฟ่ + เป่ายิ้งฉุบ)
   const handleLiveEvent = useCallback(
     (payload) => {
       if (!payload || !payload.type) return;
@@ -245,7 +264,7 @@ export default function App() {
       const isCurrentlyBusy =
         spinPhaseRef.current === 'SPINNING' || spinPhaseRef.current === 'MENU_SHOW';
 
-      // ⚖️ A. อัปเดตสถานะห้องศาลแบบเรียลไทม์ (เด้งหน้าต่างลอยปิดไม่ได้ทับหน้าจอเดิมทันที)
+      // ⚖️ A. อัปเดตสถานะห้องศาลแบบเรียลไทม์
       if ((payload.type === 'COURT_STATE' || payload.type === 'COURT_RESULT') && payload.match) {
         const m = payload.match;
         if (myId && (m.plaintiff?.userId === myId || m.defendant?.userId === myId)) {
@@ -291,6 +310,60 @@ export default function App() {
               amount: Number(payload.amount || 0),
               title: `${payload.winnerName} ชนะคดี ${payload.loserName}!`,
               sub: `คว้าค่าเสียหาย ${Number(payload.amount).toLocaleString()} เหรียญ (×${payload.multiplier} • ${payload.totalClicks} คลิก)`
+            },
+            6200
+          );
+        }
+        return;
+      }
+
+      // ✊✌️✋ C. อัปเดตสถานะโต๊ะเป่ายิ้งฉุบแบบเรียลไทม์ (เด้งหน้าต่างลอยปิดไม่ได้ทั้ง 2 ฝั่ง)
+      if ((payload.type === 'RPS_STATE' || payload.type === 'RPS_RESULT') && payload.match) {
+        const m = payload.match;
+        if (myId && (m.challenger?.userId === myId || m.opponent?.userId === myId)) {
+          setRpsPickerOpen(false);
+          setRpsPendingDelay(false);
+          closeAllDrawers();
+          syncRpsMatch(m);
+        }
+        return;
+      }
+
+      // ✊✌️✋ D. ผลโอนเงินเป่ายิ้งฉุบเสร็จสิ้น -> อัปเดตยอด Leaderboard ทั้งร้าน + ประกาศข่าวสด
+      if (payload.type === 'RPS_SETTLED') {
+        const updates = Array.isArray(payload.updates) ? payload.updates : [];
+        const updateMap = new Map(updates.map((u) => [u.userId, u]));
+
+        if (updateMap.size > 0) {
+          setPlayers((prev) =>
+            prev.map((p) => {
+              const u = updateMap.get(p.userId);
+              if (!u) return p;
+              return { ...p, walletBalance: u.walletBalance, bankBalance: u.bankBalance };
+            })
+          );
+        }
+
+        const myUpdate = myId ? updateMap.get(myId) : null;
+        if (myUpdate) {
+          lastExternalSelfTouchMsRef.current = Date.now();
+          const netDiff = Number(myUpdate.walletDelta || 0) + Number(myUpdate.bankDelta || 0);
+          setActivePlayer((curr) =>
+            curr && curr.userId === myId
+              ? { ...curr, walletBalance: myUpdate.walletBalance, bankBalance: myUpdate.bankBalance }
+              : curr
+          );
+          if (netDiff !== 0) triggerFloatingDelta(netDiff);
+        } else if (payload.amount > 0) {
+          pushLiveToast(
+            {
+              kind: 'global-win',
+              tag: 'ผลศึกเป่ายิ้งฉุบ',
+              avatar: payload.challenger?.avatar || DEFAULT_AVATAR,
+              emoji: '✊',
+              amount: Number(payload.amount || 0),
+              title: `${payload.winnerName} ชนะเป่ายิ้งฉุบ ${payload.loserName}!`,
+              sub: `คว้า ${payload.stakePct}% (${Number(payload.amount).toLocaleString()} เหรียญ • สกอร์ ${payload.challengerScore}-${payload.opponentScore})`
             },
             6200
           );
@@ -475,7 +548,7 @@ export default function App() {
         );
       }
     },
-    [pushLiveToast, triggerFloatingDelta, closeAllDrawers, syncCourtMatch]
+    [pushLiveToast, triggerFloatingDelta, closeAllDrawers, syncCourtMatch, syncRpsMatch]
   );
 
   const { liveStatus, onlineCount, onlineUserIds } = useCasinoLive({
@@ -535,7 +608,7 @@ export default function App() {
     return 'idle';
   }, [spinPhase, spinResult]);
 
-  const isBusy = spinPhase === 'SPINNING' || spinPhase === 'MENU_SHOW';
+  const isBusy = spinPhase === 'SPINNING' || spinPhase === 'MENU_SHOW' || rpsPendingDelay;
   const mySummonsCount = Math.max(0, Number(activePlayer?.courtSummonsCount || 0));
 
   const openBankModal = (tab = 'BANK') => {
@@ -582,6 +655,8 @@ export default function App() {
     setAuthModalOpen(false);
     closeAllDrawers();
     setCourtPickerOpen(false);
+    setRpsPickerOpen(false);
+    setRpsPendingDelay(false);
     setBankModalState({ open: false, tab: 'BANK' });
     updateSpinPhase('IDLE');
     setSpinProgress(0);
@@ -599,9 +674,15 @@ export default function App() {
       return updated.sort((a, b) => a.displayName.localeCompare(b.displayName, 'th'));
     });
 
+    // เช็กเผื่อบัญชีนี้กำลังติดคดีศาลหรือโต๊ะเป่ายิ้งฉุบค้างอยู่ (กันหนีเกมด้วยการรีเฟรช)
     courtApi.getActive(normalized.userId).then((res) => {
       if (res?.ok && res.match) {
         syncCourtMatch(res.match);
+      }
+    });
+    rpsApi.getActive(normalized.userId).then((res) => {
+      if (res?.ok && res.match) {
+        syncRpsMatch(res.match);
       }
     });
   };
@@ -658,6 +739,18 @@ export default function App() {
         timersRef.current.push(setTimeout(() => fireStampUnlockBurst(), 340));
       }
 
+      // ✊✌️✋ ปั่นเจอ ค้อน-กรรไกร-กระดาษ -> หน่วงเวลา 3.5 วินาทีแล้วบังคับเด้งหน้าต่างเลือกผู้ท้าชิงทันที
+      if (res.triggerRpsShowdown || res.outcome?.triggerRpsShowdown) {
+        setRpsPendingDelay(true);
+        timersRef.current.push(
+          setTimeout(() => {
+            setRpsPendingDelay(false);
+            closeAllDrawers();
+            setRpsPickerOpen(true);
+          }, 3500)
+        );
+      }
+
       const friendMap = new Map(
         (res.affectedFriends || []).map((f) => [
           f.userId,
@@ -704,7 +797,7 @@ export default function App() {
         loadCasinoData({ silent: true });
       }
     },
-    [updateSpinPhase, triggerFloatingDelta, loadCasinoData]
+    [updateSpinPhase, triggerFloatingDelta, loadCasinoData, closeAllDrawers]
   );
 
   const handleFlipCard = useCallback(
@@ -978,7 +1071,7 @@ export default function App() {
             activePlayerId={activePlayer?.userId || ''}
             selectedLmId={selectedLmId}
             ownedStampCount={ownedStampCount}
-            totalStamps={stampCatalog.totalStamps || 201}
+            totalStamps={stampCatalog.totalStamps || 202}
             onSelectLandmark={handleSelectLandmark}
             onCloseDrawers={closeAllDrawers}
             onOpenStampBook={() => openStampModal('ALL')}
@@ -1138,7 +1231,7 @@ export default function App() {
               <BookOpen {...ICON_BASE} size={14} />
               <span>สมุดแสตมป์</span>
               <span className="stamp-pill-count">
-                {ownedStampCount}/{stampCatalog.totalStamps || 201}
+                {ownedStampCount}/{stampCatalog.totalStamps || 202}
               </span>
             </button>
 
@@ -1185,7 +1278,7 @@ export default function App() {
             outcome={spinResult?.outcome}
             outcomeType={spinResult?.outcome?.outcomeType}
             soundEnabled={soundEnabled}
-            disabled={!activePlayer}
+            disabled={!activePlayer || rpsPendingDelay}
             lastSpinAt={activePlayer?.lastScratchAt || null}
             latestGlobalSpin={latestGlobalSpin}
             onPullLever={handlePullLever}
@@ -1274,6 +1367,29 @@ export default function App() {
           verifiedPin={verifiedPin}
           onMatchSync={syncCourtMatch}
           onCloseFinished={() => setActiveCourtMatch(null)}
+        />
+
+        <RpsTargetPicker
+          isOpen={rpsPickerOpen}
+          activePlayer={activePlayer}
+          verifiedPin={verifiedPin}
+          onlineUserIds={onlineUserIds}
+          onChallengeStarted={(match) => {
+            setRpsPickerOpen(false);
+            setRpsPendingDelay(false);
+            syncRpsMatch(match);
+          }}
+          onForceDismiss={() => {
+            setRpsPickerOpen(false);
+            setRpsPendingDelay(false);
+          }}
+        />
+
+        <RpsDuelModal
+          match={activeRpsMatch}
+          activePlayerId={activePlayer?.userId || ''}
+          onMatchSync={syncRpsMatch}
+          onCloseFinished={() => setActiveRpsMatch(null)}
         />
       </div>
     </>
