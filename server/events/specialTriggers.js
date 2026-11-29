@@ -1,9 +1,9 @@
 // server/events/specialTriggers.js
-// 🎮 อีเวนท์พิเศษเปิดมินิเกม (หมายศาลสั่งฟ้อง • เป่ายิ้งฉุบเดิมพัน • ขยายเพิ่มได้ง่ายในไฟล์เดียว)
+// 🎮 ศูนย์รวมอีเวนท์มินิเกม & ไมโครอีเวนท์สุดแปลก (หมายศาล • เป่ายิ้งฉุบ • ตบยุง • ตู้กดน้ำปังย่า • แมวส้มเขี่ยแก้ว)
 
 const { pack } = require('./eventHelpers');
 
-// ⚖️ อีเวนท์พิเศษ 1: ส่งหมายศาลสั่งฟ้อง (รับการ์ดสะสมสูงสุด 3 ใบ / เต็มแล้วได้ค่าเบี้ยเลี้ยงทนาย +350)
+// ⚖️ อีเวนท์พิเศษ 1: ส่งหมายศาลสั่งฟ้อง
 const generateCourtSummonsEvent = (activePlayerObj) => {
   const heldCards = Math.max(0, Number(activePlayerObj?.courtSummonsCount || 0));
   if (heldCards < 3) {
@@ -42,7 +42,7 @@ const generateCourtSummonsEvent = (activePlayerObj) => {
   );
 };
 
-// ✊✌️✋ อีเวนท์พิเศษ 2: เป่ายิ้งฉุบเดิมพัน (สล็อตออก ค้อน-กรรไกร-กระดาษ ➔ หน่วง 3.5 วิเด้งเลือกคู่ท้าชิง)
+// ✊✌️✋ อีเวนท์พิเศษ 2: เป่ายิ้งฉุบเดิมพัน
 const generateRpsShowdownEvent = () =>
   pack(
     'MIRACLE',
@@ -60,7 +60,61 @@ const generateRpsShowdownEvent = () =>
     { stampId: 'MC_RPS_SHOWDOWN', triggerRpsShowdown: true }
   );
 
-// 🎯 ตัวสุ่มรวมสำหรับอีเวนท์มินิเกมพิเศษ (บอทข้ามอัตโนมัติ)
+// 🦟 ไมโครอีเวนท์ 1: ตบยุงในคาเฟ่
+const generateMosquitoMicroEvent = () =>
+  pack(
+    'WIN',
+    '🦟 ไมโครอีเวนท์: ตบยุงในคาเฟ่!',
+    'หึ่งๆ!! ยุงตัวป่วนบินโฉบหน้า — จิ้มตบให้ทันใน 3.8 วินาที!',
+    'มียุงลายตัวเบิ้มแอบบินเข้ามาป่วนในคาเฟ่ค่ะ! จิ้มตบให้โดนบนการ์ดด้านล่างรับทิป +95 เหรียญ แต่ถ้าตบวืดโดนแก้มตัวเองระวังเสียค่าพลาสเตอร์ -45 เหรียญนะคะ',
+    0,
+    'ไมโครอีเวนท์ตบยุง: ตบโดน +95 เหรียญ • ตบวืด -45 เหรียญ • โดนกัด -35 เหรียญ',
+    [
+      ['🦟', 'หึ่งๆ!', 'บินโฉบหน้าแล้ว', 'tax'],
+      ['👋', 'จิ้มตบเลย!', 'โควตา 2 ครั้งใน 3.8 วิ', 'win'],
+      ['🪙', '+95 / -45', 'วัดความไวสายตา!', 'miracle']
+    ],
+    undefined,
+    { stampId: 'MC_MICRO_MOSQUITO', microEventKind: 'MOSQUITO' }
+  );
+
+// 🥤 ไมโครอีเวนท์ 2: ตู้กดน้ำกินเหรียญ (สไตล์ปังย่า)
+const generateVendingMicroEvent = () =>
+  pack(
+    'MIRACLE',
+    '🥤 ไมโครอีเวนท์: ตู้กดน้ำกินเหรียญ (ปังย่า!)',
+    'ตู้กดน้ำกลืนเหรียญไม่คายน้ำ! กะแรงทุบ + กดแถบปังย่าให้เป๊ะ!',
+    'ตู้กดน้ำมุมร้านทำมึนกินเหรียญคุณเข้าไปเฉย! ตั้งแรงทุบให้อยู่ในช่วงพอดีแล้วรีบกดหยุดจังหวะขากลับให้เข้า "แถบปังย่าสีทองแคบๆ" เพื่อลุ้นเหรียญทะลัก +240 เหรียญค่ะ',
+    0,
+    'ไมโครอีเวนท์ปังย่า: ✨ PANGYA +240 • เฉียด +85 • เบาไป -45 • แป้ก/ตู้ร้าว -115 ถึง -135 เหรียญ',
+    [
+      ['🥤', 'ตู้กินเหรียญ!', 'ไม่ยอมคายน้ำออกมา', 'tax'],
+      ['⛳', 'เกจปังย่า 2 จังหวะ', 'กะแรง + แถบทองแคบ!', 'miracle'],
+      ['💰', '+240!', 'ปังย่าเหรียญทะลัก!', 'mult']
+    ],
+    undefined,
+    { stampId: 'MC_MICRO_VENDING', microEventKind: 'VENDING' }
+  );
+
+// 🐈 ไมโครอีเวนท์ 3: แมวส้มเขี่ยแก้วขอบโต๊ะ
+const generateCatCupMicroEvent = () =>
+  pack(
+    'WIN',
+    '🐈 ไมโครอีเวนท์: แมวส้มเขี่ยแก้วขอบโต๊ะ!',
+    'เจ้าแมวส้มกำลังจ้องเขี่ยแก้วกาแฟตกโต๊ะ! อย่าโดนหลอก — รีบคว้าให้ทัน!',
+    'เจ้าแมวส้มประจำร้านเดินมาวางอุ้งเท้าข้างแก้วกาแฟลิมิเต็ดแล้วจ้องตาคุณเขม็ง! ระวังมันแกล้งทำท่าหลอก รอจังหวะมันผลักจริงแล้วกดคว้าให้ทันรับ +105 เหรียญ (แก้วแตกจ่าย -145 เหรียญนะคะ)',
+    0,
+    'ไมโครอีเวนท์แมวส้ม: คว้าทัน +105 เหรียญ • โดนหลอกกดก่อน -60 เหรียญ • แก้วแตก -145 เหรียญ',
+    [
+      ['🐈', 'แมวส้มจ้องตา!', 'อุ้งเท้าแตะขอบแก้ว...', 'tax'],
+      ['☕', 'ขอบโต๊ะแล้ว!', 'ระวังท่าหลอก!', 'win'],
+      ['🙌', '+105 / -145', 'วัดรีเฟล็กซ์มือไว!', 'miracle']
+    ],
+    undefined,
+    { stampId: 'MC_MICRO_CAT_CUP', microEventKind: 'CAT_CUP' }
+  );
+
+// 🎯 ตัวสุ่มรวมสำหรับมินิเกมพิเศษ & ไมโครอีเวนท์ (บอทข้ามอัตโนมัติ)
 const tryTriggerSpecialMiniGame = (activePlayerObj, activePlayerId = '') => {
   const isBotPlayer =
     activePlayerObj?.accountType === 'bot' || String(activePlayerId || '').startsWith('bot_');
@@ -69,19 +123,32 @@ const tryTriggerSpecialMiniGame = (activePlayerObj, activePlayerId = '') => {
   const heldSummons = Math.max(0, Number(activePlayerObj?.courtSummonsCount || 0));
   const summonsChance = heldSummons === 0 ? 0.08 : heldSummons < 3 ? 0.04 : 0.01;
   const rpsChance = 0.055;
+  const microEachChance = 0.04; // 4% x 3 เกม = 12% พบได้ทั่วไป (~8 รอบเจอ 1 ครั้ง)
 
   const r = Math.random();
-  if (r < summonsChance) {
-    return generateCourtSummonsEvent(activePlayerObj);
-  }
-  if (r < summonsChance + rpsChance) {
-    return generateRpsShowdownEvent();
-  }
+  let acc = summonsChance;
+  if (r < acc) return generateCourtSummonsEvent(activePlayerObj);
+
+  acc += rpsChance;
+  if (r < acc) return generateRpsShowdownEvent();
+
+  acc += microEachChance;
+  if (r < acc) return generateMosquitoMicroEvent();
+
+  acc += microEachChance;
+  if (r < acc) return generateVendingMicroEvent();
+
+  acc += microEachChance;
+  if (r < acc) return generateCatCupMicroEvent();
+
   return null;
 };
 
 module.exports = {
   generateCourtSummonsEvent,
   generateRpsShowdownEvent,
+  generateMosquitoMicroEvent,
+  generateVendingMicroEvent,
+  generateCatCupMicroEvent,
   tryTriggerSpecialMiniGame
 };

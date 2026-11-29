@@ -1,5 +1,5 @@
 // server/events/stampCatalog.js
-// 📖 สารบัญสมุดสะสมแสตมป์อัตโนมัติ (202 ดวง • 6 หมวด)
+// 📖 สารบัญสมุดสะสมแสตมป์อัตโนมัติ (205 ดวง • 6 หมวด)
 
 const {
   DEFAULT_LANDMARKS_META,
@@ -53,7 +53,7 @@ const buildMasterStampCatalog = () => {
   LANDMARK_ACTION_STAMPS.forEach(([id, ic, ti, de, to]) => reg(id, 'LANDMARK', ic, ti, de, to));
   MIRACLE_STAMPS.forEach(([id, ic, ti, de, to]) => reg(id, 'MIRACLE', ic, ti, de, to));
 
-  // การันตีแสตมป์มินิเกมพิเศษ (ไม่ซ้ำหากลงทะเบียนไว้ใน absurdAndMeta.js แล้ว)
+  // มินิเกมพิเศษ
   reg(
     'MC_COURT_SUMMONS',
     'MIRACLE',
@@ -69,6 +69,32 @@ const buildMasterStampCatalog = () => {
     'เป่ายิ้งฉุบเดิมพัน',
     'ปั่นเจอ 3 สัญลักษณ์ ค้อน-กรรไกร-กระดาษ เปิดโต๊ะดวลชิงทรัพย์ 25%+ ทันที!',
     'miracle'
+  );
+
+  // ไมโครอีเวนท์สุดแปลกพบได้ทั่วไป
+  reg(
+    'MC_MICRO_MOSQUITO',
+    'BOON',
+    '🦟',
+    'ตบยุงในคาเฟ่',
+    'เจ้ายุงตัวป่วนบินโฉบหน้า! จิ้มตบกลางอากาศให้ทันใน 3.8 วินาทีเพื่อรับทิป!',
+    'win'
+  );
+  reg(
+    'MC_MICRO_VENDING',
+    'BOON',
+    '🥤',
+    'ตู้กดน้ำปังย่า',
+    'ตู้กดน้ำกินเหรียญ! กะแรงทุบและกดจังหวะแถบปังย่าแคบๆ เพื่อลุ้นเหรียญทะลัก!',
+    'miracle'
+  );
+  reg(
+    'MC_MICRO_CAT_CUP',
+    'BOON',
+    '🐈',
+    'แมวส้มเขี่ยแก้ว',
+    'เจ้าแมวส้มจ้องเขี่ยแก้วกาแฟตกขอบโต๊ะ! จับจังหวะหลอกแล้วคว้าให้ทัน!',
+    'win'
   );
 
   ABSURD_DUAL_TUPLE.forEach((t, idx) => {

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { FOIL_TONES, resolveEventTone, resolveStampTone } from '../utils/eventTones';
 import { AnimatedText, ICON_BASE } from './MotionPrimitives.jsx';
+import MicroEventArena from './MicroEventArena.jsx';
 
 function renderDiscordText(rawText) {
   if (!rawText) return null;
@@ -52,6 +53,10 @@ export default function EventDisplay({
   menuRevealedCount = 0,
   flippedSlots = [false, false, false],
   spinResult,
+  activePlayer,
+  verifiedPin,
+  resolvedMicro,
+  onMicroResolved,
   isBrandNewStamp,
   matchedStamp,
   errorMsg,
@@ -184,6 +189,7 @@ export default function EventDisplay({
 
   const {
     outcome,
+    microEvent,
     previousBalance,
     balanceAfterFee,
     newBalance,
@@ -197,24 +203,42 @@ export default function EventDisplay({
     usedBank
   } = spinResult;
 
+  const hasMicro = Boolean(microEvent?.microId);
+  const microDone = Boolean(hasMicro && resolvedMicro && resolvedMicro.microId === microEvent.microId);
+
   const tone = resolveEventTone(outcome);
   const stampTone = matchedStamp ? resolveStampTone(matchedStamp) : tone;
   const startWallet = typeof balanceAfterFee === 'number' ? balanceAfterFee : previousBalance;
   const startBank = typeof bankAfterFee === 'number' ? bankAfterFee : previousBankBalance;
+
+  const effectiveNewWallet =
+    microDone && typeof resolvedMicro.walletBalance === 'number'
+      ? resolvedMicro.walletBalance
+      : newBalance;
+  const effectiveNewBank =
+    microDone && typeof resolvedMicro.bankBalance === 'number'
+      ? resolvedMicro.bankBalance
+      : newBankBalance;
+
   const wDelta =
-    typeof outcomeWalletDelta === 'number'
-      ? outcomeWalletDelta
-      : typeof walletDelta === 'number'
-        ? walletDelta
-        : Number(outcome.delta || 0);
+    microDone && typeof resolvedMicro.walletDelta === 'number'
+      ? resolvedMicro.walletDelta
+      : typeof outcomeWalletDelta === 'number'
+        ? outcomeWalletDelta
+        : typeof walletDelta === 'number'
+          ? walletDelta
+          : Number(outcome.delta || 0);
   const bDelta =
-    typeof outcomeBankDelta === 'number'
-      ? outcomeBankDelta
-      : typeof bankDelta === 'number'
-        ? bankDelta
-        : 0;
+    microDone && typeof resolvedMicro.bankDelta === 'number'
+      ? resolvedMicro.bankDelta
+      : typeof outcomeBankDelta === 'number'
+        ? outcomeBankDelta
+        : typeof bankDelta === 'number'
+          ? bankDelta
+          : 0;
+
   const walletDiffClass = wDelta > 0 ? 'diff-pos' : wDelta < 0 ? 'diff-neg' : 'diff-zero';
-  const sink = outcome.sinkInfo;
+  const sink = microDone && resolvedMicro.sinkInfo ? resolvedMicro.sinkInfo : outcome.sinkInfo;
   const cardKey = `${spinResult.scratchCount}-${outcome.headline}`;
 
   return (
@@ -248,9 +272,22 @@ export default function EventDisplay({
             {outcome.headline || ''}
           </motion.h2>
 
-          <p className="event-message">{renderDiscordText(outcome.message)}</p>
+          {(!hasMicro || microDone) && (
+            <p className="event-message">{renderDiscordText(outcome.message)}</p>
+          )}
 
-          {outcome.equationText && (
+          {/* ⚡ เวทีไมโครอีเวนท์เล่นสดบนการ์ด (ตบยุง • ตู้กดน้ำปังย่า • แมวส้มเขี่ยแก้ว) */}
+          {hasMicro && (
+            <MicroEventArena
+              microEvent={microEvent}
+              activePlayer={activePlayer}
+              verifiedPin={verifiedPin}
+              resolvedData={resolvedMicro}
+              onResolved={onMicroResolved}
+            />
+          )}
+
+          {!hasMicro && outcome.equationText && (
             <div className="event-equation">
               <strong className="event-equation-title">
                 <Calculator {...ICON_BASE} size={13} />
@@ -260,19 +297,21 @@ export default function EventDisplay({
             </div>
           )}
 
-          <div
-            className={`event-balance-diff ${walletDiffClass}`}
-            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 4 }}
-          >
-            <Wallet {...ICON_BASE} size={14} />
-            <span>กระเป๋า: {Number(startWallet || 0).toLocaleString()}</span>
-            <ArrowRight {...ICON_BASE} size={13} />
-            <span>
-              {Number(newBalance || 0).toLocaleString()} เหรียญ ({wDelta > 0 ? `+${wDelta.toLocaleString()}` : wDelta.toLocaleString()})
-            </span>
-          </div>
+          {(!hasMicro || microDone) && (
+            <div
+              className={`event-balance-diff ${walletDiffClass}`}
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 4 }}
+            >
+              <Wallet {...ICON_BASE} size={14} />
+              <span>กระเป๋า: {Number(startWallet || 0).toLocaleString()}</span>
+              <ArrowRight {...ICON_BASE} size={13} />
+              <span>
+                {Number(effectiveNewWallet || 0).toLocaleString()} เหรียญ ({wDelta > 0 ? `+${wDelta.toLocaleString()}` : wDelta.toLocaleString()})
+              </span>
+            </div>
+          )}
 
-          {bDelta !== 0 && (
+          {(!hasMicro || microDone) && bDelta !== 0 && (
             <div
               className="event-bank-diff"
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 4 }}
@@ -281,7 +320,7 @@ export default function EventDisplay({
               <span>ธนาคาร: {Number(startBank || 0).toLocaleString()}</span>
               <ArrowRight {...ICON_BASE} size={13} />
               <span>
-                {Number(newBankBalance || 0).toLocaleString()} เหรียญ ({bDelta > 0 ? `+${bDelta.toLocaleString()}` : bDelta.toLocaleString()})
+                {Number(effectiveNewBank || 0).toLocaleString()} เหรียญ ({bDelta > 0 ? `+${bDelta.toLocaleString()}` : bDelta.toLocaleString()})
                 {outcome.bankDirect
                   ? ' • เจาะหักจากธนาคารโดยตรง'
                   : usedBank > 0 && !outcome.seizeBank
@@ -291,7 +330,7 @@ export default function EventDisplay({
             </div>
           )}
 
-          {sink && (sink.burned > 0 || sink.toTipJar > 0) && (
+          {(!hasMicro || microDone) && sink && (sink.burned > 0 || sink.toTipJar > 0) && (
             <div
               className="event-sink-note"
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 6 }}

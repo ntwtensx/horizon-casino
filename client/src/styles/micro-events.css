@@ -1,0 +1,441 @@
+/* ================= Horizon Casino: Inline Micro-Events (Mosquito • PangYa Vending • Orange Cat Cup) ================= */
+
+.micro-arena-box {
+  width: 100%;
+  margin-top: 6px;
+  padding: 11px 12px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(255, 253, 249, 0.96) 0%, rgba(248, 240, 230, 0.96) 100%);
+  border: 2px solid #e4ba78;
+  box-shadow: 0 10px 24px -12px rgba(74, 53, 49, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.micro-arena-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #6b4226;
+}
+
+.micro-pill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fff3da;
+  border: 1px solid #e6be78;
+  color: #7c4a12;
+  font-size: 0.69rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.micro-pill-tag.urgent {
+  background: #fde5eb;
+  border-color: #ec8ea4;
+  color: #b52f52;
+}
+
+/* ================= 1. 🦟 สนามตบยุงในคาเฟ่ ================= */
+.micro-mosquito-stage {
+  position: relative;
+  width: 100%;
+  height: 132px;
+  border-radius: 15px;
+  overflow: hidden;
+  border: 1.8px dashed #d8b594;
+  background:
+    radial-gradient(circle at 20% 25%, rgba(255, 245, 214, 0.7), transparent 55%),
+    radial-gradient(circle at 82% 75%, rgba(226, 243, 255, 0.65), transparent 55%),
+    linear-gradient(160deg, #fffdf8 0%, #f5ece1 100%);
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.micro-mosquito-timer-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #6cc992 0%, #f5b95b 65%, #ee7590 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.micro-mosquito-target {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  margin-left: -27px;
+  margin-top: -27px;
+  border: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 232, 168, 0.45) 0%, transparent 68%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.85rem;
+  cursor: crosshair;
+  z-index: 4;
+  padding: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  filter: drop-shadow(0 4px 6px rgba(68, 48, 42, 0.24));
+}
+
+.micro-mosquito-target:active {
+  transform: scale(0.86);
+}
+
+.micro-slap-fx {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 6;
+  font-size: 0.92rem;
+  font-weight: 900;
+  white-space: nowrap;
+  animation: microSlapPop 0.46s ease-out forwards;
+}
+
+.micro-slap-fx.is-hit {
+  color: #24804c;
+  text-shadow: 0 2px 6px rgba(255, 255, 255, 0.95);
+}
+
+.micro-slap-fx.is-miss {
+  color: #c74663;
+  text-shadow: 0 2px 6px rgba(255, 255, 255, 0.95);
+}
+
+@keyframes microSlapPop {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.7); }
+  100% { opacity: 0; transform: translate(-50%, -115%) scale(1.22); }
+}
+
+/* ================= 2. 🥤 ตู้กดน้ำกินเหรียญ (สไตล์ปังย่า 2 จังหวะ) ================= */
+.micro-vending-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.micro-vending-scene {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #433245 0%, #2d2236 100%);
+  border: 1.5px solid #d9ab62;
+  color: #fffdf9;
+}
+
+.micro-vending-machine-icon {
+  font-size: 2rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.micro-vending-steps {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.micro-vending-step-main {
+  font-size: 0.8rem;
+  font-weight: 900;
+  color: #ffe488;
+}
+
+.micro-vending-step-sub {
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: #eadcf0;
+}
+
+/* เกจปังย่า 0% ➔ 100% */
+.pangya-gauge-shell {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2.2px solid #59413c;
+  background: linear-gradient(90deg, #35293a 0%, #46364c 55%, #5c3a44 100%);
+  box-shadow: inset 0 2px 8px rgba(14, 8, 22, 0.55);
+}
+
+/* โซนเฉียดปังย่า (GOOD) */
+.pangya-zone-good {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(126, 226, 174, 0.32);
+  border-left: 1px dashed rgba(152, 240, 194, 0.75);
+  border-right: 1px dashed rgba(152, 240, 194, 0.75);
+  z-index: 1;
+}
+
+/* แถบปังย่าสีทองแคบๆ (PANGYA! กว้าง 8%) */
+.pangya-zone-sweet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, #fff5b8 0%, #ffd257 52%, #f59f3d 100%);
+  box-shadow: 0 0 14px rgba(255, 214, 96, 0.92);
+  z-index: 2;
+}
+
+/* โซนแรงทุบพอดี (58% – 84%) */
+.pangya-zone-power {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(146, 206, 255, 0.36) 0%, rgba(114, 184, 248, 0.52) 100%);
+  border-left: 1.5px solid rgba(196, 228, 255, 0.85);
+  border-right: 1.5px solid rgba(196, 228, 255, 0.85);
+  z-index: 1;
+}
+
+/* โซนแรงเกินกระจกตู้ร้าว (>84%) */
+.pangya-zone-danger {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(244, 108, 138, 0.42) 0 6px,
+    rgba(204, 62, 96, 0.56) 6px 12px
+  );
+  z-index: 1;
+}
+
+/* หมุดตำแหน่งแรงที่ล็อกไว้แล้วตอนขากลับ */
+.pangya-locked-power-pin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  transform: translateX(-50%);
+  background: #9ad2ff;
+  box-shadow: 0 0 8px #9ad2ff;
+  z-index: 3;
+}
+
+/* เข็มวิ่ง 60 FPS */
+.pangya-cursor {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 6px;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 0 12px 2px rgba(255, 240, 178, 0.96);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.pangya-labels-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #7c6158;
+  padding: 0 2px;
+}
+
+.micro-big-action-btn {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: none;
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 0.08s ease, opacity 0.14s ease;
+}
+
+.micro-big-action-btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.micro-big-action-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.micro-big-action-btn.tone-start {
+  background: linear-gradient(135deg, #74b2f6 0%, #508be0 100%);
+  box-shadow: 0 6px 16px rgba(80, 139, 224, 0.3);
+}
+
+.micro-big-action-btn.tone-power {
+  background: linear-gradient(135deg, #f5a962 0%, #e47558 100%);
+  box-shadow: 0 6px 16px rgba(228, 117, 88, 0.34);
+}
+
+.micro-big-action-btn.tone-impact {
+  background: linear-gradient(135deg, #f37f9d 0%, #e6b24c 100%);
+  box-shadow: 0 6px 18px rgba(243, 127, 157, 0.42);
+}
+
+/* ================= 3. 🐈 แมวส้มเขี่ยแก้วขอบโต๊ะ ================= */
+.micro-cat-stage {
+  position: relative;
+  width: 100%;
+  height: 116px;
+  border-radius: 15px;
+  overflow: hidden;
+  border: 1.8px solid #e2cbb4;
+  background: linear-gradient(180deg, #fff9f0 0%, #f6eadc 66%, #e7d1bc 66%, #d9be9f 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 18px 20px;
+}
+
+.micro-cat-table-edge {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 68%;
+  height: 36px;
+  background: linear-gradient(180deg, #d7b290 0%, #be926b 100%);
+  border-top: 2px solid #9f744f;
+  border-right: 3px solid #9f744f;
+  border-top-right-radius: 8px;
+}
+
+.micro-cat-actor {
+  position: relative;
+  z-index: 3;
+  font-size: 2.7rem;
+  line-height: 1;
+  margin-bottom: 14px;
+}
+
+.micro-cat-cup {
+  position: absolute;
+  left: 58%;
+  bottom: 35px;
+  z-index: 4;
+  font-size: 2.3rem;
+  line-height: 1;
+  transform-origin: bottom center;
+}
+
+.micro-cat-speech {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 4;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 253, 249, 0.94);
+  border: 1.2px solid #dfc5ab;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #6b4534;
+}
+
+.micro-cat-speech.is-drop {
+  background: #ee6f8d;
+  border-color: #d04e6e;
+  color: #ffffff;
+}
+
+.micro-big-action-btn.tone-catch-wait {
+  background: linear-gradient(135deg, #c2aba0 0%, #9f877c 100%);
+}
+
+.micro-big-action-btn.tone-catch-now {
+  background: linear-gradient(135deg, #5cc78b 0%, #379c64 100%);
+  box-shadow: 0 8px 20px rgba(55, 156, 100, 0.42);
+}
+
+/* ================= การ์ดสรุปผลไมโครอีเวนท์หลังเล่นจบ ================= */
+.micro-result-banner {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 13px;
+  border-radius: 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.micro-result-banner.is-jackpot {
+  background: linear-gradient(145deg, #fff9e3 0%, #fce8b2 100%);
+  border: 2px solid #e4af4c;
+}
+
+.micro-result-banner.is-win {
+  background: linear-gradient(145deg, #effcf4 0%, #d7f4e3 100%);
+  border: 2px solid #79cc9a;
+}
+
+.micro-result-banner.is-lose {
+  background: linear-gradient(145deg, #fff4f6 0%, #fbdce3 100%);
+  border: 2px solid #eb98ac;
+}
+
+.micro-result-badge {
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: #5b3a2e;
+}
+
+.micro-result-headline {
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #3f2b27;
+}
+
+.micro-result-detail {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: #6f564e;
+  line-height: 1.4;
+}
+
+.micro-result-delta {
+  font-size: 1rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.is-jackpot .micro-result-delta,
+.is-win .micro-result-delta {
+  color: #218049;
+}
+
+.is-lose .micro-result-delta {
+  color: #c74262;
+}

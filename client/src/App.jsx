@@ -29,6 +29,7 @@ import './styles/live-feed.css';
 import './styles/court-duel.css';
 import './styles/rps-duel.css';
 import './styles/safe-cracker.css';
+import './styles/micro-events.css';
 import { casinoApi } from './api';
 import { courtApi } from './utils/courtApi';
 import { rpsApi } from './utils/rpsApi';
@@ -106,7 +107,7 @@ export default function App() {
   const [landmarks, setLandmarks] = useState(DEFAULT_LANDMARKS);
   const [tipJar, setTipJar] = useState(400);
   const [depositFeePct, setDepositFeePct] = useState(5);
-  const [stampCatalog, setStampCatalog] = useState({ totalStamps: 202, categories: [], stamps: [] });
+  const [stampCatalog, setStampCatalog] = useState({ totalStamps: 205, categories: [], stamps: [] });
   const [loadingInit, setLoadingInit] = useState(true);
 
   const [activePlayer, setActivePlayer] = useState(null);
@@ -124,6 +125,8 @@ export default function App() {
 
   const [safePendingDelay, setSafePendingDelay] = useState(false);
   const [activeSafeSession, setActiveSafeSession] = useState(null);
+
+  const [resolvedMicro, setResolvedMicro] = useState(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedLmId, setSelectedLmId] = useState(null);
@@ -242,6 +245,50 @@ export default function App() {
     setFloatingDelta({ id: Date.now() + Math.random(), value: deltaValue, prefix });
     timersRef.current.push(setTimeout(() => setFloatingDelta(null), 1900));
   }, []);
+
+  const handleMicroResolved = useCallback(
+    (data) => {
+      if (!data?.microId) return;
+      setResolvedMicro(data);
+
+      if (data.failedRequest) return;
+
+      const myId = activePlayerRef.current?.userId;
+      if (myId && typeof data.walletBalance === 'number') {
+        lastExternalSelfTouchMsRef.current = Date.now();
+        setActivePlayer((curr) =>
+          curr && curr.userId === myId
+            ? {
+                ...curr,
+                walletBalance: data.walletBalance,
+                bankBalance:
+                  typeof data.bankBalance === 'number' ? data.bankBalance : curr.bankBalance || 0
+              }
+            : curr
+        );
+        setPlayers((prev) =>
+          prev.map((p) =>
+            p.userId === myId
+              ? {
+                  ...p,
+                  walletBalance: data.walletBalance,
+                  bankBalance:
+                    typeof data.bankBalance === 'number' ? data.bankBalance : p.bankBalance || 0
+                }
+              : p
+          )
+        );
+      }
+
+      if (typeof data.tipJar === 'number') setTipJar(data.tipJar);
+
+      const totalDiff = Number(data.walletDelta || 0) + Number(data.bankDelta || 0);
+      if (totalDiff !== 0) {
+        triggerFloatingDelta(totalDiff);
+      }
+    },
+    [triggerFloatingDelta]
+  );
 
   const closeAllDrawers = useCallback(() => {
     setMenuOpen(false);
@@ -430,7 +477,7 @@ export default function App() {
         return;
       }
 
-      // 🔐 E. สถานะตู้เซฟเรียลไทม์ (สำหรับผู้ปล้น)
+      // 🔐 E. สถานะตู้เซฟเรียลไทม์
       if ((payload.type === 'SAFE_STATE' || payload.type === 'SAFE_RESULT') && payload.session) {
         const s = payload.session;
         if (myId && s.thief?.userId === myId) {
@@ -445,7 +492,7 @@ export default function App() {
         return;
       }
 
-      // 🔐 F. ปฏิบัติการงัดตู้เซฟสุลต่านจบลง -> อัปเดตยอด Leaderboard + แจ้งสุลต่านและคนทั้งร้าน
+      // 🔐 F. ปฏิบัติการงัดตู้เซฟสุลต่านจบลง
       if (payload.type === 'SAFE_SETTLED') {
         const updates = Array.isArray(payload.updates) ? payload.updates : [];
         const updateMap = new Map(updates.map((u) => [u.userId, u]));
@@ -472,7 +519,6 @@ export default function App() {
           );
           if (netDiff !== 0) triggerFloatingDelta(netDiff);
 
-          // แจ้งเตือนสุลต่านเจ้าของตู้เซฟสดๆ
           if (amITargetSultan) {
             const thiefName = payload.thief?.displayName || 'จอมโจร';
             pushLiveToast(
@@ -510,6 +556,36 @@ export default function App() {
                 : `จ่ายค่าทำขวัญ ${Number(payload.penalty || 250).toLocaleString()} เหรียญให้ ${targetName}`
             },
             6000
+          );
+        }
+        return;
+      }
+
+      // ⚡ G. ผลไมโครอีเวนท์ 3 เกม (ตบยุง • ตู้กดน้ำปังย่า • แมวส้มเขี่ยแก้ว)
+      if (payload.type === 'MICRO_RESOLVED' && payload.userId) {
+        setPlayers((prev) =>
+          prev.map((p) =>
+            p.userId === payload.userId
+              ? { ...p, walletBalance: payload.walletBalance, bankBalance: payload.bankBalance }
+              : p
+          )
+        );
+        if (typeof payload.tipJar === 'number') setTipJar(payload.tipJar);
+
+        if (payload.userId !== myId) {
+          const microEmoji =
+            payload.kind === 'MOSQUITO' ? '🦟' : payload.kind === 'VENDING' ? '🥤' : '🐈';
+          pushLiveToast(
+            {
+              kind: payload.delta >= 0 ? 'global-win' : 'global-bad',
+              tag: `${payload.displayName} เล่นไมโครเกม`,
+              avatar: payload.avatar || DEFAULT_AVATAR,
+              emoji: microEmoji,
+              amount: Number(payload.delta || 0),
+              title: payload.badge || payload.headline || 'ผลไมโครอีเวนท์คาเฟ่',
+              sub: payload.headline || ''
+            },
+            4800
           );
         }
         return;
@@ -752,11 +828,18 @@ export default function App() {
     return 'idle';
   }, [spinPhase, spinResult]);
 
+  const hasPendingMicro = Boolean(
+    spinPhase === 'REVEALED' &&
+      spinResult?.microEvent?.microId &&
+      (!resolvedMicro || resolvedMicro.microId !== spinResult.microEvent.microId)
+  );
+
   const isBusy =
     spinPhase === 'SPINNING' ||
     spinPhase === 'MENU_SHOW' ||
     rpsPendingDelay ||
-    safePendingDelay;
+    safePendingDelay ||
+    hasPendingMicro;
   const mySummonsCount = Math.max(0, Number(activePlayer?.courtSummonsCount || 0));
 
   const openBankModal = (tab = 'BANK') => {
@@ -815,6 +898,7 @@ export default function App() {
     setRpsPickerOpen(false);
     setRpsPendingDelay(false);
     setSafePendingDelay(false);
+    setResolvedMicro(null);
     setBankModalState({ open: false, tab: 'BANK' });
     updateSpinPhase('IDLE');
     setSpinProgress(0);
@@ -901,7 +985,9 @@ export default function App() {
         triggerFloatingDelta(combinedDelta);
       }
 
-      fireOutcomeEffect(res.outcome?.outcomeType, brandNew, res.outcome?.slots?.[0]?.icon || '');
+      if (!res.microEvent) {
+        fireOutcomeEffect(res.outcome?.outcomeType, brandNew, res.outcome?.slots?.[0]?.icon || '');
+      }
       if (brandNew) {
         timersRef.current.push(setTimeout(() => fireStampUnlockBurst(), 340));
       }
@@ -1059,6 +1145,7 @@ export default function App() {
     setSpinError('');
     setIsBrandNewStamp(false);
     setFloatingDelta(null);
+    setResolvedMicro(null);
     updateSpinPhase('SPINNING');
     setSpinProgress(18);
     setMenuRevealedCount(0);
@@ -1289,7 +1376,7 @@ export default function App() {
             activePlayerId={activePlayer?.userId || ''}
             selectedLmId={selectedLmId}
             ownedStampCount={ownedStampCount}
-            totalStamps={stampCatalog.totalStamps || 202}
+            totalStamps={stampCatalog.totalStamps || 205}
             onSelectLandmark={handleSelectLandmark}
             onCloseDrawers={closeAllDrawers}
             onOpenStampBook={() => openStampModal('ALL')}
@@ -1448,7 +1535,7 @@ export default function App() {
               <BookOpen {...ICON_BASE} size={14} />
               <span>สมุดแสตมป์</span>
               <span className="stamp-pill-count">
-                {ownedStampCount}/{stampCatalog.totalStamps || 202}
+                {ownedStampCount}/{stampCatalog.totalStamps || 205}
               </span>
             </button>
 
@@ -1494,7 +1581,7 @@ export default function App() {
             outcome={spinResult?.outcome}
             outcomeType={spinResult?.outcome?.outcomeType}
             soundEnabled={soundEnabled}
-            disabled={!activePlayer || rpsPendingDelay || safePendingDelay}
+            disabled={!activePlayer || rpsPendingDelay || safePendingDelay || hasPendingMicro}
             lastSpinAt={activePlayer?.lastScratchAt || null}
             latestGlobalSpin={latestGlobalSpin}
             onPullLever={handlePullLever}
@@ -1518,6 +1605,10 @@ export default function App() {
               menuRevealedCount={menuRevealedCount}
               flippedSlots={flippedSlots}
               spinResult={spinResult}
+              activePlayer={activePlayer}
+              verifiedPin={verifiedPin}
+              resolvedMicro={resolvedMicro}
+              onMicroResolved={handleMicroResolved}
               isBrandNewStamp={isBrandNewStamp}
               matchedStamp={matchedStamp}
               errorMsg={spinError}
