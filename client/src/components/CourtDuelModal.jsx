@@ -117,7 +117,6 @@ function CourtClashCanvas({ barPct, isSuddenDeath, impactQueueRef }) {
       const clashX = (Math.max(0, Math.min(100, barPctRef.current)) / 100) * width;
       const isSudden = suddenRef.current;
 
-      // ยิงอนูภาคสีทั้ง 2 ฝั่งเข้ามาปะทะกันตลอดเวลา
       const spawnPerFrame = isSudden ? 3 : 2;
       for (let i = 0; i < spawnPerFrame; i += 1) {
         if (streaks.length < 85) {
@@ -125,7 +124,6 @@ function CourtClashCanvas({ barPct, isSuddenDeath, impactQueueRef }) {
         }
       }
 
-      // ประมวลผลแรงกระแทกของทั้งโจทก์และจำเลย
       if (impactQueueRef.current && impactQueueRef.current.length > 0) {
         while (impactQueueRef.current.length > 0) {
           const hit = impactQueueRef.current.shift();
@@ -142,7 +140,6 @@ function CourtClashCanvas({ barPct, isSuddenDeath, impactQueueRef }) {
         }
       }
 
-      // วาดเส้นแสงอนูภาคที่วิ่งพุ่งเข้าชนจุดปะทะ
       for (let i = streaks.length - 1; i >= 0; i -= 1) {
         const p = streaks[i];
         p.x += p.vx;
@@ -186,7 +183,6 @@ function CourtClashCanvas({ barPct, isSuddenDeath, impactQueueRef }) {
         ctx.restore();
       }
 
-      // วาดสะเก็ดกระแทกแตกกระจายออกทั้ง 2 ฝั่ง
       for (let i = sparks.length - 1; i >= 0; i -= 1) {
         const s = sparks[i];
         s.x += s.vx;
@@ -232,8 +228,8 @@ export default function CourtDuelModal({
   const [readySubmitting, setReadySubmitting] = useState(false);
   const [displayRemainingMs, setDisplayRemainingMs] = useState(0);
   const [sparks, setSparks] = useState([]);
-  // side: 'left' (โจทก์ตี) | 'right' (จำเลยตี) | 'both' (ปะทะสวนกันพร้อมกัน!)
   const [clashImpact, setClashImpact] = useState({ seq: 0, side: 'both', dir: 0 });
+  const [returnCooldownSec, setReturnCooldownSec] = useState(0);
 
   const pendingTapsRef = useRef(0);
   const lastSyncLocalMsRef = useRef(Date.now());
@@ -266,7 +262,7 @@ export default function CourtDuelModal({
     setDisplayRemainingMs(baseRemainingRef.current);
   }, [match?.matchId, match?.status, match?.remainingMs, match?.serverNowMs]);
 
-  // ⚔️ จับยอดคลิกของ "ทั้งสองฝั่ง" แยกกัน เพื่อกระแทกสวนกันไปมาแม้แถบจะยื้ออยู่กับที่!
+  // ⚔️ จับยอดคลิกของ "ทั้งสองฝั่ง" แยกกัน เพื่อกระแทกสวนกันไปมาอย่างสมดุล
   useEffect(() => {
     if (!match || status !== 'FIGHTING') return;
     const pClicks = Number(match.plaintiff?.clicks || 0);
@@ -293,18 +289,37 @@ export default function CourtDuelModal({
     return () => clearInterval(id);
   }, [isOpen, status]);
 
-  // ล็อกปุ่ม Escape ระหว่างพิจารณาคดี
+  // 🔒 กันเผลอกดปุ่มกลับตอนรัวคลิก/รัว Spacebar ช่วงวินาทีสุดท้ายที่จบเกม (ล็อก 2 วินาที)
   useEffect(() => {
-    if (!isLockedOpen) return undefined;
-    const blockEsc = (e) => {
-      if (e.key === 'Escape') {
+    if (status !== 'FINISHED' || !match?.matchId) {
+      setReturnCooldownSec(0);
+      return undefined;
+    }
+    setReturnCooldownSec(2);
+    const t1 = setTimeout(() => setReturnCooldownSec(1), 900);
+    const t2 = setTimeout(() => setReturnCooldownSec(0), 1850);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [status, match?.matchId]);
+
+  // ล็อกปุ่ม Escape ระหว่างพิจารณาคดี + บล็อก Space/Enter ช่วง 2 วิแรกหลังจบเกม
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const blockKeys = (e) => {
+      if (isLockedOpen && e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      if (status === 'FINISHED' && returnCooldownSec > 0 && (e.code === 'Space' || e.key === 'Enter')) {
         e.preventDefault();
         e.stopPropagation();
       }
     };
-    window.addEventListener('keydown', blockEsc, true);
-    return () => window.removeEventListener('keydown', blockEsc, true);
-  }, [isLockedOpen]);
+    window.addEventListener('keydown', blockKeys, true);
+    return () => window.removeEventListener('keydown', blockKeys, true);
+  }, [isOpen, isLockedOpen, status, returnCooldownSec]);
 
   // รีเซ็ตตัวนับเมื่อเปลี่ยนห้องหรือจบเกม
   useEffect(() => {
@@ -401,6 +416,7 @@ export default function CourtDuelModal({
   const pName = p.nickname?.trim() || p.displayName;
   const dName = d.nickname?.trim() || d.displayName;
   const barPct = Math.max(0, Math.min(100, Number(match.bar ?? 50)));
+  const defWidthPct = Number((100 - barPct).toFixed(2));
   const defPct = Number((100 - barPct).toFixed(0));
   const plPct = Number(barPct.toFixed(0));
   const secondsLeft = Math.ceil(displayRemainingMs / 1000);
@@ -452,7 +468,6 @@ export default function CourtDuelModal({
     bannerText = match.botSkillBanner;
   }
 
-  // แรงสั่นกระแทกสวนกันทั้งซ้าย-ขวา (ถ้าชนกันพร้อมกันให้สั่นกลับไปกลับมารุนแรงขึ้น)
   const trackKickFrames =
     clashImpact.side === 'left'
       ? [5.5, -2.5, 0]
@@ -467,6 +482,9 @@ export default function CourtDuelModal({
         ? [-16, 6, 0]
         : [-18, 18, 0];
 
+  const leftSurging = clashImpact.seq > 0 && (clashImpact.side === 'left' || clashImpact.side === 'both');
+  const rightSurging = clashImpact.seq > 0 && (clashImpact.side === 'right' || clashImpact.side === 'both');
+
   return createPortal(
     <div className="court-duel-overlay" role="dialog" aria-modal="true" aria-label="การดวลชั้นศาลคาเฟ่">
       <motion.div
@@ -475,7 +493,7 @@ export default function CourtDuelModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 360, damping: 28 }}
       >
-        {/* ✨ เลเยอร์เอฟเฟคพื้นหลัง 2 ฝั่งพาสเทล (ขยับเขตตาม barPct + เส้นพลังงานวิ่งสวนกัน + แฟลชกระแทก) */}
+        {/* ✨ เลเยอร์เอฟเฟคพื้นหลัง 2 ฝั่งพาสเทล */}
         <div
           className={`court-modal-bg-fx ${status === 'FIGHTING' ? 'is-fighting' : ''} ${
             isSuddenDeath ? 'is-sudden' : ''
@@ -654,7 +672,7 @@ export default function CourtDuelModal({
             </div>
           )}
 
-          {/* 3. ขั้นรัวคลิกดันสี (บู้กันสองฝั่ง + กระแทกไปมา) */}
+          {/* 3. ขั้นรัวคลิกดันสี (แท่งพลังงาน 2 ฝั่งสมดุล + กระแทกสวนกัน) */}
           {status === 'FIGHTING' && (
             <div className="court-arena-wrap">
               <div className="court-tug-track-shell">
@@ -664,11 +682,27 @@ export default function CourtDuelModal({
                   animate={clashImpact.seq > 0 ? { x: trackKickFrames, scaleY: [1.04, 0.98, 1] } : undefined}
                   transition={{ duration: 0.16, ease: 'easeOut' }}
                 >
+                  {/* แท่งฝั่งโจทก์ (ซ้าย -> ขวา) */}
                   <motion.div
                     className="court-tug-plaintiff-fill"
                     animate={{ width: `${barPct}%` }}
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  />
+                  >
+                    {leftSurging && (
+                      <span key={`lsurge-${clashImpact.seq}`} className="court-fill-surge" />
+                    )}
+                  </motion.div>
+
+                  {/* แท่งฝั่งจำเลย (ขวา -> ซ้าย) */}
+                  <motion.div
+                    className="court-tug-defendant-fill"
+                    animate={{ width: `${defWidthPct}%` }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  >
+                    {rightSurging && (
+                      <span key={`rsurge-${clashImpact.seq}`} className="court-fill-surge" />
+                    )}
+                  </motion.div>
 
                   <CourtClashCanvas
                     barPct={barPct}
@@ -753,7 +787,7 @@ export default function CourtDuelModal({
             </div>
           )}
 
-          {/* 4. ขั้นสรุปคำพิพากษา */}
+          {/* 4. ขั้นสรุปคำพิพากษา (ล็อกปุ่มกลับ 2 วิ กันเผลอกดข้าม) */}
           {status === 'FINISHED' && verdict && (
             <motion.div
               className={`court-verdict-box ${isDraw ? 'is-draw' : didIWin ? 'is-win' : 'is-lose'}`}
@@ -783,8 +817,18 @@ export default function CourtDuelModal({
 
               <div className="court-verdict-sub">{verdictSub}</div>
 
-              <button type="button" className="court-return-btn" onClick={onCloseFinished}>
-                กลับไปหน้าตู้สล็อตเดิม
+              <button
+                type="button"
+                className="court-return-btn"
+                disabled={returnCooldownSec > 0}
+                onClick={() => {
+                  if (returnCooldownSec > 0) return;
+                  onCloseFinished?.();
+                }}
+              >
+                {returnCooldownSec > 0
+                  ? `กำลังสรุปคำพิพากษา... (${returnCooldownSec})`
+                  : 'กลับไปหน้าตู้สล็อตเดิม'}
               </button>
             </motion.div>
           )}
